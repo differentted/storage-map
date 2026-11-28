@@ -18,6 +18,18 @@
   .main { display:grid; grid-template-columns:minmax(420px, 46%) 1fr; gap:12px; align-items:start; }
   .left { display:flex; flex-direction:column; gap:12px; max-height:calc(100vh - 90px); overflow:auto; position:sticky; top:8px; }
   .left > .card { flex-shrink:0; }
+  /* 立体图右下角的转向按钮：回正 / 上下左右 / 放大缩小 */
+  .cvwrap { position:relative; }
+  .ctl { position:absolute; right:8px; bottom:8px; display:grid; grid-template-columns:repeat(3, 42px); gap:4px;
+         background:rgba(255,255,255,0.88); border:1px solid var(--line); border-radius:8px; padding:6px; }
+  .ctl button { height:38px; font:inherit; font-size:16px; font-weight:bold; border:1px solid #9aa3ad; background:#fff; border-radius:6px; cursor:pointer; color:#1f2d3d; padding:0; touch-action:manipulation; }
+  .ctl button:active { background:#e3e8ee; }
+  .ctl .reset { background:#1f2d3d; color:#fff; font-size:13px; }
+  /* 排成：＋ ▲ －  /  ◀ 回正 ▶  /  ▼ */
+  .ctl [data-rot="in"]    { grid-area:1 / 1; } .ctl [data-rot="up"]    { grid-area:1 / 2; } .ctl [data-rot="out"]   { grid-area:1 / 3; }
+  .ctl [data-rot="left"]  { grid-area:2 / 1; } .ctl [data-rot="reset"] { grid-area:2 / 2; } .ctl [data-rot="right"] { grid-area:2 / 3; }
+  .ctl [data-rot="down"]  { grid-area:3 / 2; }
+  @media (max-width: 600px) { .ctl { grid-template-columns:repeat(3, 36px); gap:3px; padding:4px; right:4px; bottom:4px; } .ctl button { height:32px; font-size:14px; } .ctl .reset { font-size:11px; } }
   .right { position:sticky; top:8px; }
   .left td.prod { white-space:normal; min-width:140px; }
   @media (max-width: 900px) { .main { grid-template-columns:1fr; } .left, .right { position:static; max-height:none; } .right { order:-1; } }
@@ -101,10 +113,17 @@
       <button id="findBtn" class="on" style="background:#1f2d3d;color:#fff">找</button>
       <span id="findMsg" style="font-size:13px"></span>
     </div>
-    <canvas id="cv"></canvas>
+    <div class="cvwrap"><canvas id="cv"></canvas>
+      <div class="ctl" title="看乱了就点「回正」">
+        <button data-rot="up" title="往上翻">▲</button>
+        <button data-rot="left" title="往左转">◀</button><button data-rot="reset" class="reset" title="回到一开始的角度">回正</button><button data-rot="right" title="往右转">▶</button>
+        <button data-rot="down" title="往下翻">▼</button>
+        <button data-rot="in" title="放大">＋</button><button data-rot="out" title="缩小">－</button>
+      </div>
+    </div>
     <div id="info"></div>
     <div class="bar legend" id="legend" style="margin-top:8px"></div>
-    <div class="hint">电脑：鼠标拖动 = 转动，滚轮 = 放大缩小。手机：手指左右滑 = 转动，上下滑 = 滚动网页，要换角度点上面「正面 / 俯视」。点格子 = 看是什么货。这个网页只能看，不能改。</div>
+    <div class="hint">右下角按钮：▲▼◀▶ 转角度，＋－ 放大缩小，<b>看乱了点「回正」</b>。电脑也可以鼠标拖动、滚轮缩放；手机左右滑 = 转动，上下滑 = 滚动网页。点格子 = 看是什么货。这个网页只能看，不能改。</div>
   </div>
  </div>
  </div>
@@ -285,6 +304,21 @@ cv.addEventListener('pointercancel', () => { drag = null; });   // 手机上开�
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.5, Math.min(3, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, {passive:false});
 const group = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); document.querySelectorAll(sel).forEach(x => x.classList.toggle('on', x === b)); draw(); });
 group('[data-view]', b => { const v = VIEWS[b.dataset.view]; yaw = v.yaw; pitch = v.pitch; zoom = 1; });
+// 转向按钮：每点一下转一点；「回正」回到一开始的角度和大小（手机上只看一层时回到从上往下看）
+document.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => {
+  const k = b.dataset.rot;
+  if (k === 'reset') {
+    const v = NARROW && levelFilter ? { yaw: 0.12, pitch: 1.1 } : VIEWS.default;
+    yaw = v.yaw; pitch = v.pitch; zoom = 1;
+    document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === 'default'));
+  } else {
+    if (k === 'left') yaw += 0.26; if (k === 'right') yaw -= 0.26;
+    if (k === 'up') pitch = Math.min(1.55, pitch + 0.15); if (k === 'down') pitch = Math.max(-0.2, pitch - 0.15);
+    if (k === 'in') zoom = Math.min(3, zoom * 1.2); if (k === 'out') zoom = Math.max(0.5, zoom / 1.2);
+    document.querySelectorAll('[data-view]').forEach(x => x.classList.remove('on'));
+  }
+  draw();
+});
 group('[data-label]', b => { labelMode = b.dataset.label; });
 group('[data-level]', b => { levelFilter = +b.dataset.level;
   // 手机上只看一层时，换成从上往下斜看，货架竖着排、格子更大
