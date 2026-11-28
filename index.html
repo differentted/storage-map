@@ -19,7 +19,7 @@
   .left { display:flex; flex-direction:column; gap:12px; max-height:calc(100vh - 90px); overflow:auto; position:sticky; top:8px; }
   .left > .card { flex-shrink:0; }
   .right { position:sticky; top:8px; }
-  .left td:nth-child(2) { white-space:normal; min-width:140px; }
+  .left td.prod { white-space:normal; min-width:140px; }
   @media (max-width: 900px) { .main { grid-template-columns:1fr; } .left, .right { position:static; max-height:none; } .right { order:-1; } }
   .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; }
   h2 { font-size:16px; margin:0 0 8px; }
@@ -34,6 +34,7 @@
   a.pal { color:#1a5fb4; font-weight:bold; text-decoration:underline; }
   .slotTag { display:inline-block; background:#1f2d3d; color:#fff; border-radius:4px; padding:0 6px; font-weight:bold; }
   .slotTag.freed { background:#ff1744; }
+  .slotTag.in { background:#2e9e44; }
   .slotTag.none { background:#e0b400; color:#222; }
   .bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; align-items:center; }
   .bar button { font:inherit; font-size:14px; padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:5px; cursor:pointer; }
@@ -62,6 +63,11 @@
 <div class="wrap">
  <div class="main">
  <div class="left">
+  <div class="card" id="inCard" style="display:none">
+    <h2 id="inTitle" style="color:#2e9e44">本次转入</h2>
+    <div class="hint" style="margin:0 0 6px">从别的仓转进 S 仓的板。点一行，右边的立体图会把那一板标红（今天进的板平时显示绿色）。</div>
+    <table id="inTable"></table>
+  </div>
   <div class="card" id="outCard" style="display:none">
     <h2 id="outTitle">本次出库</h2>
     <div class="hint" style="margin:0 0 6px">点一行，右边的立体图会把那一板的位置标红（出完的位置显示红色「今天出」）。</div>
@@ -124,7 +130,7 @@ const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;
 const short = n => (n || '').replace(/^串村长\s*/, '').replace(/\s*[A-Za-z][A-Za-z ()'.,&-]{2,}.*$/, '').replace(/#\d+$/, '').trim() || n;
 const fmtDate = d => d ? d.slice(8,10) + '/' + d.slice(5,7) + '/' + d.slice(0,4) : '';
 
-let D = null, bySlot = {}, freed = {}, PCOLOR = {};
+let D = null, bySlot = {}, freed = {}, PCOLOR = {}, inSet = new Set();
 let yaw = 0.42, pitch = 0.62, zoom = 1, labelMode = 'ps', levelFilter = 0, colFilter = 'ALL', selected = null;
 const VIEWS = { default:{yaw:0.42, pitch:0.62}, front:{yaw:0, pitch:0.05}, top:{yaw:0, pitch:1.45} };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -171,6 +177,7 @@ function draw() {
     if (code === selected) { ctx.fillStyle = `rgba(255,23,68,${pulse})`; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; }
     else if (selVisible) { ctx.fillStyle = colA('#9aa3ad', rec ? 0.07 : 0.02); ctx.strokeStyle = colA('#9aa3ad', rec ? 0.35 : 0.15); ctx.lineWidth = 1; }
     else if (fr) { ctx.fillStyle = 'rgba(255,23,68,0.35)'; ctx.strokeStyle = '#ff1744'; ctx.lineWidth = 2; }
+    else if (rec && inSet.has(rec.pallet)) { ctx.fillStyle = 'rgba(46,158,68,0.7)'; ctx.strokeStyle = '#1b6e2e'; ctx.lineWidth = 2; }
     else { ctx.fillStyle = colA(base, rec ? 0.5 : 0.06); ctx.strokeStyle = colA(base, rec ? 0.95 : 0.45); ctx.lineWidth = 1; }
     ctx.beginPath(); f.pts.forEach((p,i)=> i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath(); ctx.fill(); ctx.stroke();
     hitList.push(f);
@@ -270,24 +277,25 @@ document.getElementById('findBtn').onclick = () => doFind();
 document.getElementById('findBox').addEventListener('keydown', e => { if (e.key === 'Enter') doFind(); });
 
 // ===== 表格 =====
-function slotTag(slot, isFreed) {
+function slotTag(slot, mode) {
   if (!slot) return '<span class="slotTag none">没记货位</span>';
-  return `<span class="slotTag${isFreed ? ' freed' : ''}">${slot}</span>`;
+  return `<span class="slotTag${mode === 'out' || mode === true ? ' freed' : mode === 'in' ? ' in' : ''}">${slot}</span>`;
 }
 function rowsTable(list, freedMode) {
   // list: [{pallet, ext, slot, contents:[{name, boxes}]}]，一个产品一行（跟邮件一样，混板一板几行）
-  let html = '<tr><th>托盘号</th><th>产品</th><th class="num">箱数</th><th>S仓编号</th><th>货位</th></tr>', n = 0, boxes = 0;
+  const fromCol = freedMode === 'in';
+  let html = `<tr><th>托盘号</th>${fromCol ? '<th>从哪来</th>' : ''}<th>产品</th><th class="num">箱数</th><th>S仓编号</th><th>货位</th></tr>`, n = 0, boxes = 0;
   const pals = new Set();
   for (const p of list) {
     pals.add(p.pallet);
     for (const c of p.contents) {
       n++; boxes += c.boxes;
       html += `<tr class="row" data-slot="${esc(p.slot || '')}" onclick="${p.slot ? `smapSelect('${p.slot}')` : ''}">
-        <td><a class="pal" href="javascript:void 0">${esc(p.pallet)}</a></td><td>${esc(c.name)}</td><td class="num">${c.boxes}箱</td>
+        <td><a class="pal" href="javascript:void 0">${esc(p.pallet)}</a></td>${fromCol ? `<td>${esc(p.from || '')}</td>` : ''}<td class="prod">${esc(c.name)}</td><td class="num">${c.boxes}箱</td>
         <td><b>${esc(p.ext || '—')}</b></td><td>${slotTag(p.slot, freedMode)}</td></tr>`;
     }
   }
-  html += `<tr class="total"><td>合计 ${pals.size} 板</td><td>${n} 行</td><td class="num">${boxes}箱</td><td></td><td></td></tr>`;
+  html += `<tr class="total"><td>合计 ${pals.size} 板</td>${fromCol ? '<td></td>' : ''}<td>${n} 行</td><td class="num">${boxes}箱</td><td></td><td></td></tr>`;
   return html;
 }
 const rowState = (used, n) => used >= n ? `满（${used} 板）` : used === 0 ? `全空（${n} 位）` : `${used} 板，空 ${n - used} 位`;
@@ -299,8 +307,9 @@ function buildGrids() {
     let used = 0, h = `<div><b style="color:${COLORS[d.col]}">${d.t}</b><table><tr><th>层</th>${order.map(i=>`<th>${i}</th>`).join('')}<th>这一层</th></tr>`;
     for (let lv = 4; lv >= 1; lv--) { let n = 0;
       h += `<tr><th>${lv}</th>${order.map(i => { const code = `${d.col}-${lv}-${i}`, r = bySlot[code], f = freed[code]; if (r) n++;
-        const st = r ? 'background:#33475b;color:#fff' : f ? 'background:#ff1744;color:#fff' : 'color:#aaa';
-        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${r ? `<b>${esc(r.ext || '—')}</b>` : f ? '今天出' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
+        const isIn = r && inSet.has(r.pallet);
+        const st = isIn ? 'background:#2e9e44;color:#fff' : r ? 'background:#33475b;color:#fff' : f ? 'background:#ff1744;color:#fff' : 'color:#aaa';
+        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${isIn ? '今天进<br>' : ''}${r ? `<b>${esc(r.ext || '—')}</b>` : f ? '今天出' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
       used += n; }
     return h + `<tr class="total"><td>合计</td><td colspan="${d.n}">${4*d.n} 个位：有货 ${used}，空 ${4*d.n-used}</td><td>${rowState(used, 4*d.n)}</td></tr></table></div>`;
   }).join('');
@@ -309,11 +318,19 @@ function buildGrids() {
 // ===== 读数据 =====
 function setData(d) {
   D = d; bySlot = d.slots || {}; freed = {};
+  inSet = new Set((d.in || []).map(o => o.pallet));
+  const inCard = document.getElementById('inCard');
+  if ((d.in || []).length) {
+    inCard.style.display = '';
+    document.getElementById('inTitle').textContent = `本次转入 S 仓（${fmtDate(d.date)}）`;
+    const byPal = {}; for (const o of d.in) { (byPal[o.pallet] = byPal[o.pallet] || { pallet:o.pallet, from:o.from, ext:o.ext, slot:o.slot, contents:[] }).contents.push({ name:o.name, boxes:o.boxes }); }
+    document.getElementById('inTable').innerHTML = rowsTable(Object.values(byPal), 'in');
+  } else inCard.style.display = 'none';
   for (const o of d.out || []) if (o.slot && !bySlot[o.slot]) freed[o.slot] = o;
   const names = [...new Set(Object.values(bySlot).map(mainName))].sort();
   PCOLOR = Object.fromEntries(names.map((p, i) => [p, `hsl(${Math.round(i * 360 / Math.max(names.length,1))}, 62%, 48%)`]));
   document.getElementById('legend').innerHTML = names.map(p => `<span><i style="background:${PCOLOR[p]}"></i>${esc(p)}</span>`).join('') +
-    '<span><i style="background:#ff1744"></i>这次出库空出来 / 选中</span><span><i style="background:#e3e6ea;border:1px solid #9aa3ad"></i>空位</span>';
+    '<span><i style="background:#2e9e44"></i>今天转进来</span><span><i style="background:#ff1744"></i>这次出库空出来 / 选中</span><span><i style="background:#e3e6ea;border:1px solid #9aa3ad"></i>空位</span>';
   document.getElementById('title').textContent = (d.date ? `出库通知 ${fmtDate(d.date)}` : '现在的情况') + `　（数据更新：${(d.generated_at || '').replace('T', ' ').slice(0, 16)}）`;
   const outCard = document.getElementById('outCard');
   if ((d.out || []).length) {
