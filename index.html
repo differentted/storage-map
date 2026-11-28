@@ -51,7 +51,9 @@
   .grids td, .grids th { text-align:center; padding:4px; }
   .grids td.slot { cursor:pointer; }
   .grids td.slot.sel { outline:3px solid var(--sel); }
-  @media (max-width: 600px) { canvas { height:420px; } .wrap { padding:10px; } }
+  /* 手机上：手指上下滑 = 滚动网页，左右滑 = 转动立体图（以前整块图都吃掉了手指，网页滑不动） */
+  @media (max-width: 900px) { canvas { touch-action:pan-y; height:min(60vh, 460px); } }
+  @media (max-width: 600px) { .wrap { padding:10px; } }
 </style>
 </head>
 <body>
@@ -101,7 +103,7 @@
     <canvas id="cv"></canvas>
     <div id="info"></div>
     <div class="bar legend" id="legend" style="margin-top:8px"></div>
-    <div class="hint">手指/鼠标拖动 = 转动；滚轮 = 放大缩小；点格子 = 看是什么货。这个网页只能看，不能改。</div>
+    <div class="hint">电脑：鼠标拖动 = 转动，滚轮 = 放大缩小。手机：手指左右滑 = 转动，上下滑 = 滚动网页，要换角度点上面「正面 / 俯视」。点格子 = 看是什么货。这个网页只能看，不能改。</div>
   </div>
  </div>
  </div>
@@ -228,6 +230,7 @@ cv.addEventListener('pointermove', e => { if (!drag) return; const dx = e.client
 cv.addEventListener('pointerup', e => { if (drag && !moved) { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   let hit = null; for (let i = hitList.length-1; i >= 0; i--) if (pointIn(hitList[i].pts, x, y)) { hit = hitList[i].s.code; break; }
   select(hit); } drag = null; });
+cv.addEventListener('pointercancel', () => { drag = null; });   // 手机上开始上下滑网页时，浏览器会取消这次拖动
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.5, Math.min(3, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, {passive:false});
 const group = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); document.querySelectorAll(sel).forEach(x => x.classList.toggle('on', x === b)); draw(); });
 group('[data-view]', b => { const v = VIEWS[b.dataset.view]; yaw = v.yaw; pitch = v.pitch; zoom = 1; });
