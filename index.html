@@ -20,7 +20,7 @@
   .left > .card { flex-shrink:0; }
   /* 立体图右下角的转向按钮：回正 / 上下左右 / 放大缩小 */
   .cvwrap { position:relative; }
-  .ctl { position:absolute; right:8px; bottom:8px; display:grid; grid-template-columns:repeat(3, 42px); gap:4px;
+  .ctl { position:static; margin:6px auto 0; width:max-content; display:grid; grid-template-columns:repeat(3, 42px); gap:4px;
          background:rgba(255,255,255,0.88); border:1px solid var(--line); border-radius:8px; padding:6px; }
   .ctl button { height:38px; font:inherit; font-size:16px; font-weight:bold; border:1px solid #9aa3ad; background:#fff; border-radius:6px; cursor:pointer; color:#1f2d3d; padding:0; touch-action:manipulation; }
   .ctl button:active { background:#e3e8ee; }
@@ -29,7 +29,8 @@
   .ctl [data-rot="in"]    { grid-area:1 / 1; } .ctl [data-rot="up"]    { grid-area:1 / 2; } .ctl [data-rot="out"]   { grid-area:1 / 3; }
   .ctl [data-rot="left"]  { grid-area:2 / 1; } .ctl [data-rot="reset"] { grid-area:2 / 2; } .ctl [data-rot="right"] { grid-area:2 / 3; }
   .ctl [data-rot="down"]  { grid-area:3 / 2; }
-  @media (max-width: 600px) { .ctl { grid-template-columns:repeat(3, 36px); gap:3px; padding:4px; right:4px; bottom:4px; } .ctl button { height:32px; font-size:14px; } .ctl .reset { font-size:11px; } }
+  /* 手机上按钮放在图下面，不挡图 */
+  @media (max-width: 600px) { .ctl { position:static; margin:6px auto 0; width:max-content; grid-template-columns:repeat(3, 46px); } }
   .right { position:sticky; top:8px; }
   .left td.prod { white-space:normal; min-width:140px; }
   @media (max-width: 900px) { .main { grid-template-columns:1fr; } .left, .right { position:static; max-height:none; } .right { order:-1; } }
@@ -272,6 +273,33 @@ function draw() {
   tag(pr((bounds.minX + LAYOUT.A.x0 + PW)/2, 4*LH + 0.3, fz1), '里（后墙）', '#1f2d3d');
   tag(pr(LAYOUT.B.x0 + PW/2, 0, -0.8), 'B 列', COLORS.B); tag(pr(LAYOUT.A.x0 + PW/2, 0, -0.8), 'A 列', COLORS.A);
   tag(pr(LAYOUT.G.x0 + PD/2, 4*LH + 0.3, -G_GAP - 2*(PW+GAP)), 'G 列（靠右墙）', COLORS.G);
+  // 编号从哪里开始：层号（最下面 1 层）、A/B 排号（从外往里 1→6）、G 列位号（1 号靠 A 列）
+  (function drawAxes() {
+    const badge = (p, t, bg) => {
+      ctx.font = 'bold 12px "Microsoft YaHei",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(t).width + 10, h = 18;
+      ctx.fillStyle = bg; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(p[0] - w/2, p[1] - h/2, w, h, 9); else ctx.rect(p[0] - w/2, p[1] - h/2, w, h);
+      ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(t, p[0], p[1]);
+    };
+    const showCol = c => colFilter === 'ALL' || colFilter === c;
+    const NARROW_AX = window.innerWidth <= 600 && levelFilter === 0;   // 手机上全部显示时只标头尾，免得挤
+    // 层号：在 B 列（看不到 B 列就在 A 列）最外面那排的左边
+    const lc = showCol('B') ? 'B' : showCol('A') ? 'A' : null;
+    if (lc) for (let lv = 1; lv <= 4; lv++) {
+      if (levelFilter && levelFilter !== lv) continue;
+      badge(pr(LAYOUT[lc].x0 - 1.0, (lv-1)*LH + BOXH/2, -0.2), `${lv}层`, '#455a64');
+    }
+    // 排号：A、B 两列地上，从外往里 1→6
+    for (const col of ['B', 'A']) {
+      if (!showCol(col)) continue;
+      const x = col === 'B' ? LAYOUT.B.x0 - 0.35 : LAYOUT.A.x0 + PW + 0.35;
+      for (const d of (NARROW_AX ? [1, 6] : [1, 2, 3, 4, 5, 6])) badge(pr(x, 0, (d-1)*(PD+GAP) + PD/2), d === 1 ? `${col}1 外` : d === 6 ? `${col}6 里` : `${col}${d}`, COLORS[col]);
+    }
+    // G 列位号：贴墙那排地上，1 号靠 A 列
+    if (showCol('G')) for (let p = 1; p <= 4; p++)
+      badge(pr(LAYOUT.G.x0 - 0.35, 0, -G_GAP - (p-1)*(PW+GAP) - PW/2), p === 1 ? 'G1 靠A列' : p === 4 ? 'G4 外' : `G${p}`, COLORS.G);
+  })();
   if (selVisible) {
     const s = byCode[selected], rec = bySlot[selected], fr = freed[selected];
     const top = pr(s.x + s.w/2, s.y + s.h, s.z + s.d/2);
