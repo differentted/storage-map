@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>S仓货位图</title>
+<style>
+  :root { --line:#d0d4da; --muted:#666; --sel:#ff1744; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Microsoft YaHei","PingFang SC",sans-serif; background:#f5f6f8; color:#222; font-size:14px; }
+  header { background:#1f2d3d; color:#fff; padding:10px 16px; }
+  header h1 { margin:0; font-size:20px; }
+  header .sub { font-size:13px; color:#c8d2dc; margin-top:4px; }
+  header select { font:inherit; font-size:14px; padding:3px 6px; border-radius:4px; margin-left:6px; }
+  .wrap { padding:12px 16px; display:flex; flex-direction:column; gap:12px; max-width:1700px; margin:0 auto; }
+  /* 电脑上：左边清单（自己滚动），右边立体图（固定不动）；手机上：上下排 */
+  .main { display:grid; grid-template-columns:minmax(420px, 46%) 1fr; gap:12px; align-items:start; }
+  .left { display:flex; flex-direction:column; gap:12px; max-height:calc(100vh - 90px); overflow:auto; position:sticky; top:8px; }
+  .left > .card { flex-shrink:0; }
+  .right { position:sticky; top:8px; }
+  .left td:nth-child(2) { white-space:normal; min-width:140px; }
+  @media (max-width: 900px) { .main { grid-template-columns:1fr; } .left, .right { position:static; max-height:none; } .right { order:-1; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; }
+  h2 { font-size:16px; margin:0 0 8px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; white-space:nowrap; }
+  th { background:#eef1f5; }
+  td.num, th.num { text-align:right; }
+  tr.row { cursor:pointer; }
+  tr.row:hover td { background:#fff8e1; }
+  tr.row.cur td { background:#ffe0e6; }
+  tr.total td { background:#e2efda; font-weight:bold; }
+  a.pal { color:#1a5fb4; font-weight:bold; text-decoration:underline; }
+  .slotTag { display:inline-block; background:#1f2d3d; color:#fff; border-radius:4px; padding:0 6px; font-weight:bold; }
+  .slotTag.freed { background:#ff1744; }
+  .slotTag.none { background:#e0b400; color:#222; }
+  .bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; align-items:center; }
+  .bar button { font:inherit; font-size:14px; padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:5px; cursor:pointer; }
+  .bar button.on { background:#1f2d3d; color:#fff; border-color:#1f2d3d; }
+  .find { background:#fff8e1; padding:8px; border-radius:6px; }
+  .find input { font:inherit; font-size:15px; padding:5px 8px; width:220px; border:1px solid #c9a227; border-radius:5px; }
+  canvas { width:100%; height:max(460px, calc(100vh - 330px)); display:block; background:#fbfcfd; border-radius:6px; touch-action:none; cursor:grab; }
+  .legend span { display:inline-flex; align-items:center; gap:4px; margin-right:10px; font-size:12px; }
+  .legend i { width:13px; height:13px; border-radius:3px; display:inline-block; }
+  .hint { font-size:12px; color:var(--muted); margin-top:6px; }
+  #info { margin-top:8px; padding:8px; border-radius:6px; background:#f3f5f8; font-size:14px; line-height:1.7; display:none; }
+  .grids { display:flex; gap:12px; flex-wrap:wrap; }
+  .grids > div { flex:1 1 320px; }
+  .grids td, .grids th { text-align:center; padding:4px; }
+  .grids td.slot { cursor:pointer; }
+  .grids td.slot.sel { outline:3px solid var(--sel); }
+  @media (max-width: 600px) { canvas { height:420px; } .wrap { padding:10px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>S 仓货位图</h1>
+  <div class="sub"><span id="title">加载中…</span>
+    <select id="datePick" title="选哪一天的出库通知"></select></div>
+</header>
+<div class="wrap">
+ <div class="main">
+ <div class="left">
+  <div class="card" id="outCard" style="display:none">
+    <h2 id="outTitle">本次出库</h2>
+    <div class="hint" style="margin:0 0 6px">点一行，右边的立体图会把那一板的位置标红（出完的位置显示红色「今天出」）。</div>
+    <table id="outTable"></table>
+  </div>
+
+  <div class="card">
+    <h2 id="allTitle">S 仓全部托盘</h2>
+    <div class="hint" style="margin:0 0 6px">点一行，右边的立体图会把那一板标红。</div>
+    <table id="allTable"></table>
+  </div>
+ </div>
+
+ <div class="right">
+  <div class="card" id="viewCard">
+    <div class="bar">
+      视角：<button data-view="default" class="on">斜看</button><button data-view="front">正面</button><button data-view="top">俯视</button>
+      <span style="width:8px"></span>
+      格子显示：<button data-label="ps" class="on">S仓编号</button><button data-label="pallet">托盘号</button><button data-label="slot">货位</button>
+    </div>
+    <div class="bar">
+      只看层：<button data-level="0" class="on">全部</button><button data-level="1">1</button><button data-level="2">2</button><button data-level="3">3</button><button data-level="4">4</button>
+      <span style="width:8px"></span>
+      只看列：<button data-col="ALL" class="on">全部</button><button data-col="A">A</button><button data-col="B">B</button><button data-col="G">G</button>
+    </div>
+    <div class="bar find">
+      <b>找：</b><input id="findBox" placeholder="PS-030、30、No12#45、A-4-1">
+      <button id="findBtn" class="on" style="background:#1f2d3d;color:#fff">找</button>
+      <span id="findMsg" style="font-size:13px"></span>
+    </div>
+    <canvas id="cv"></canvas>
+    <div id="info"></div>
+    <div class="bar legend" id="legend" style="margin-top:8px"></div>
+    <div class="hint">手指/鼠标拖动 = 转动；滚轮 = 放大缩小；点格子 = 看是什么货。这个网页只能看，不能改。</div>
+  </div>
+ </div>
+ </div>
+
+  <div class="card">
+    <h2>货架平面表（最上面是 4 层）</h2>
+    <div class="grids" id="grids"></div>
+  </div>
+  <div class="hint" style="text-align:center">编号规则：列-层-位。A、B 列从外往里 1～6；G 列贴右墙，1 号靠 A 列（S 仓系统现在只开 1～3 层）。箱数以我们的记录为准。</div>
+</div>
+
+<script>
+(function () {
+// ===== 货架几何（和库存软件里的货位图一样） =====
+const PW = 1.2, PD = 1.2, LH = 1.5, GAP = 0.12;
+const LAYOUT = { B: { x0: 0.0 }, A: { x0: PW + 0.35 }, G: { x0: 2 * PW + 0.35 + 0.3 - PD } };
+const WALL_X = 2 * PW + 0.35 + 0.3, G_GAP = 1.6, COLORS = { A:'#3b7dd8', B:'#2e9e6b', G:'#e8862a' };
+const slots = [];
+for (const col of ['A','B']) for (let lv = 1; lv <= 4; lv++) for (let d = 1; d <= 6; d++)
+  slots.push({ code:`${col}-${lv}-${d}`, col, lv, pos:d, x: LAYOUT[col].x0, y:(lv-1)*LH, z:(d-1)*(PD+GAP), w:PW, h:LH*0.7, d:PD });
+for (let lv = 1; lv <= 4; lv++) for (let p = 1; p <= 4; p++)
+  slots.push({ code:`G-${lv}-${p}`, col:'G', lv, pos:p, x: LAYOUT.G.x0, y:(lv-1)*LH, z: -G_GAP - (p-1)*(PW+GAP), w:PD, h:LH*0.7, d:PW });
+const byCode = Object.fromEntries(slots.map(s => [s.code, s]));
+
+const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const short = n => (n || '').replace(/^串村长\s*/, '').replace(/\s*[A-Za-z][A-Za-z ()'.,&-]{2,}.*$/, '').replace(/#\d+$/, '').trim() || n;
+const fmtDate = d => d ? d.slice(8,10) + '/' + d.slice(5,7) + '/' + d.slice(0,4) : '';
+
+let D = null, bySlot = {}, freed = {}, PCOLOR = {};
+let yaw = 0.42, pitch = 0.62, zoom = 1, labelMode = 'ps', levelFilter = 0, colFilter = 'ALL', selected = null;
+const VIEWS = { default:{yaw:0.42, pitch:0.62}, front:{yaw:0, pitch:0.05}, top:{yaw:0, pitch:1.45} };
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const bounds = (() => { let xs=[],ys=[],zs=[];
+  for (const s of slots) { xs.push(s.x, s.x+s.w); ys.push(s.y, s.y+LH); zs.push(s.z, s.z+s.d); }
+  return { cx:(Math.min(...xs)+Math.max(...xs))/2, cy:(Math.min(...ys)+Math.max(...ys))/2, cz:(Math.min(...zs)+Math.max(...zs))/2,
+           minX:Math.min(...xs), maxZ:Math.max(...zs), minZ:Math.min(...zs) }; })();
+function project(x, y, z, W, H, scale) {
+  x -= bounds.cx; y -= bounds.cy; z -= bounds.cz;
+  const c1 = Math.cos(yaw), s1 = Math.sin(yaw), x1 = x*c1 - z*s1, z1 = x*s1 + z*c1;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  return [W/2 + x1*scale, H/2 - (y*cp + z1*sp)*scale, z1*cp - y*sp];
+}
+const visible = s => (levelFilter === 0 || s.lv === levelFilter) && (colFilter === 'ALL' || s.col === colFilter);
+function boxFaces(x, y, z, w, h, d) {
+  const P = [[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];
+  return [[0,1,2,3],[4,5,6,7],[0,1,5,4],[3,2,6,7],[0,3,7,4],[1,2,6,5]].map(f => f.map(i => P[i]));
+}
+function hexA(hex, a){ const n = parseInt(hex.slice(1),16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; }
+function colA(c, a){ return c.startsWith('hsl(') ? c.replace('hsl(', 'hsla(').replace(')', `, ${a})`) : hexA(c, a); }
+function line(a,b){ ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); }
+const mainName = p => short(p.contents[0].name);
+
+let hitList = [];
+function draw() {
+  if (!D) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  const scale = Math.min(W, H) / 15.5 * zoom, pr = (x,y,z) => project(x,y,z,W,H,scale);
+  const fx0 = bounds.minX - 1.5, fz0 = bounds.minZ - 1.5, fz1 = bounds.maxZ + 0.4;
+  const floor = [[fx0,0,fz0],[WALL_X,0,fz0],[WALL_X,0,fz1],[fx0,0,fz1]].map(p => pr(...p));
+  ctx.fillStyle = '#e9ebee'; ctx.beginPath(); floor.forEach((p,i)=> i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath(); ctx.fill();
+  const faces = [];
+  for (const s of slots) { if (!visible(s)) continue;
+    for (const f of boxFaces(s.x, s.y + 0.05, s.z, s.w, s.h, s.d)) { const pts = f.map(p => pr(...p)); faces.push({ s, pts, depth: pts.reduce((a,p)=>a+p[2],0)/4 }); } }
+  faces.sort((a,b) => b.depth - a.depth);
+  const selVisible = selected && visible(byCode[selected]);
+  if (selVisible) faces.sort((a,b) => (a.s.code === selected) - (b.s.code === selected));
+  hitList = [];
+  const pulse = 0.65 + 0.3 * Math.abs(Math.sin(performance.now() / 260));
+  for (const f of faces) {
+    const code = f.s.code, rec = bySlot[code], fr = freed[code];
+    const base = rec ? PCOLOR[mainName(rec)] : '#9aa3ad';
+    if (code === selected) { ctx.fillStyle = `rgba(255,23,68,${pulse})`; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; }
+    else if (selVisible) { ctx.fillStyle = colA('#9aa3ad', rec ? 0.07 : 0.02); ctx.strokeStyle = colA('#9aa3ad', rec ? 0.35 : 0.15); ctx.lineWidth = 1; }
+    else if (fr) { ctx.fillStyle = 'rgba(255,23,68,0.35)'; ctx.strokeStyle = '#ff1744'; ctx.lineWidth = 2; }
+    else { ctx.fillStyle = colA(base, rec ? 0.5 : 0.06); ctx.strokeStyle = colA(base, rec ? 0.95 : 0.45); ctx.lineWidth = 1; }
+    ctx.beginPath(); f.pts.forEach((p,i)=> i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath(); ctx.fill(); ctx.stroke();
+    hitList.push(f);
+  }
+  ctx.lineWidth = 1;
+  const fs = Math.max(9, Math.min(13, scale*0.15));
+  ctx.font = `bold ${fs}px "Microsoft YaHei",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const {s,p} of slots.filter(visible).map(s => ({ s, p: pr(s.x + s.w/2, s.y + 0.05 + s.h/2, s.z + s.d/2) })).sort((a,b) => b.p[2] - a.p[2])) {
+    if (s.code === selected) continue;
+    const rec = bySlot[s.code], fr = freed[s.code];
+    const t = labelMode === 'slot' ? s.code : rec ? (labelMode === 'ps' ? (rec.ext || rec.pallet) : rec.pallet) : fr ? '今天出' : '空';
+    const tw = ctx.measureText(t).width + 6;
+    ctx.globalAlpha = selVisible ? 0.3 : 1;
+    ctx.fillStyle = fr && !rec ? '#ff1744' : 'rgba(255,255,255,0.85)'; ctx.fillRect(p[0]-tw/2, p[1]-fs*0.7, tw, fs*1.4);
+    ctx.fillStyle = fr && !rec ? '#fff' : '#222'; ctx.fillText(t, p[0], p[1]); ctx.globalAlpha = 1;
+  }
+  ctx.font = 'bold 14px "Microsoft YaHei",sans-serif';
+  const tag = (p, t, c) => { ctx.fillStyle = c; ctx.fillText(t, p[0], p[1]); };
+  tag(pr(PW, 0, fz0 + 0.8), '外（门口）', '#1f2d3d');
+  tag(pr((bounds.minX+LAYOUT.A.x0+PW)/2, 4*LH+0.4, fz1), '里（后墙）', '#1f2d3d');
+  tag(pr(LAYOUT.B.x0+PW/2, 0, -0.6), 'B 列', COLORS.B); tag(pr(LAYOUT.A.x0+PW/2, 0, -0.6), 'A 列', COLORS.A);
+  tag(pr(LAYOUT.G.x0+PD/2, 4*LH+0.4, -G_GAP-2*(PW+GAP)), 'G 列（靠右墙）', COLORS.G);
+  if (selVisible) {
+    const s = byCode[selected], rec = bySlot[selected], fr = freed[selected];
+    const top = pr(s.x + s.w/2, s.y + 0.05 + s.h, s.z + s.d/2);
+    const lines = rec ? [`${rec.ext ? rec.ext + ' ＝ ' : ''}${rec.pallet}`, `${s.code} · ${mainName(rec)}${rec.contents.length > 1 ? '（混板）' : ''}`]
+                : fr ? [`${fr.ext || ''} ${fr.pallet}`, `${s.code} · 这次出库，已空`] : [s.code, '空位'];
+    ctx.font = 'bold 15px "Microsoft YaHei",sans-serif';
+    const bw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 20, bh = 48;
+    const bx = Math.max(6, Math.min(W - bw - 6, top[0] - bw/2)), by = Math.max(6, top[1] - 66 - bh);
+    ctx.strokeStyle = '#ff1744'; ctx.lineWidth = 3; line([bx + bw/2, by + bh], top);
+    ctx.beginPath(); ctx.arc(top[0], top[1], 6, 0, Math.PI*2); ctx.fillStyle = '#ff1744'; ctx.fill();
+    ctx.fillStyle = '#ff1744'; ctx.fillRect(bx, by, bw, bh); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh); ctx.lineWidth = 1;
+    ctx.fillStyle = '#fff'; ctx.fillText(lines[0], bx + bw/2, by + 15);
+    ctx.font = '13px "Microsoft YaHei",sans-serif'; ctx.fillText(lines[1], bx + bw/2, by + 35);
+  }
+}
+function pointIn(pts, x, y) { let inside = false;
+  for (let i=0,j=pts.length-1;i<pts.length;j=i++) { const [xi,yi]=pts[i],[xj,yj]=pts[j];
+    if (((yi>y)!==(yj>y)) && (x < (xj-xi)*(y-yi)/(yj-yi)+xi)) inside = !inside; } return inside; }
+
+// ===== 转动 / 点选 =====
+let drag = null, moved = false;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); drag = {x:e.clientX, y:e.clientY, yaw, pitch}; moved = false; });
+cv.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx)+Math.abs(dy) > 4) moved = true;
+  yaw = drag.yaw - dx*0.008; pitch = Math.max(-0.2, Math.min(1.55, drag.pitch + dy*0.006)); draw(); });
+cv.addEventListener('pointerup', e => { if (drag && !moved) { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let hit = null; for (let i = hitList.length-1; i >= 0; i--) if (pointIn(hitList[i].pts, x, y)) { hit = hitList[i].s.code; break; }
+  select(hit); } drag = null; });
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.5, Math.min(3, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, {passive:false});
+const group = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); document.querySelectorAll(sel).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+group('[data-view]', b => { const v = VIEWS[b.dataset.view]; yaw = v.yaw; pitch = v.pitch; zoom = 1; });
+group('[data-label]', b => { labelMode = b.dataset.label; });
+group('[data-level]', b => { levelFilter = +b.dataset.level; });
+group('[data-col]', b => { colFilter = b.dataset.col; });
+
+let pulseTimer = null;
+function select(code, scroll) {
+  selected = code; clearInterval(pulseTimer);
+  const s = code && byCode[code];
+  if (s && !visible(s)) { levelFilter = 0; colFilter = 'ALL';
+    document.querySelectorAll('[data-level]').forEach(x => x.classList.toggle('on', x.dataset.level === '0'));
+    document.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x.dataset.col === 'ALL')); }
+  if (code) { const t0 = Date.now(); pulseTimer = setInterval(() => { draw(); if (Date.now() - t0 > 6000) clearInterval(pulseTimer); }, 60); }
+  const info = document.getElementById('info');
+  const rec = code && bySlot[code], fr = code && freed[code];
+  if (rec) { info.style.display = 'block';
+    info.innerHTML = `<b style="font-size:18px;color:#ff1744">${code}</b>　${esc(rec.ext || '')} ＝ 托盘 <b>${esc(rec.pallet)}</b><br>` +
+      rec.contents.map(c => `${esc(c.name)}　<b>${c.boxes}</b> 箱`).join('<br>') + (rec.contents.length > 1 ? `<br>合计 <b>${rec.boxes}</b> 箱（混板）` : '');
+  } else if (fr) { info.style.display = 'block';
+    info.innerHTML = `<b style="font-size:18px;color:#ff1744">${code}</b>　这次出库已经空出来：${esc(fr.ext || '')} ${esc(fr.pallet)}`;
+  } else if (code) { info.style.display = 'block'; info.innerHTML = `<b style="font-size:18px">${code}</b>　空位`; }
+  else info.style.display = 'none';
+  document.querySelectorAll('tr.row').forEach(tr => tr.classList.toggle('cur', !!code && tr.dataset.slot === code));
+  document.querySelectorAll('.grids td.slot').forEach(td => td.classList.toggle('sel', td.dataset.code === code));
+  draw();
+  // 电脑上立体图一直在右边，不用滚；手机上（上下排）才滚到立体图
+  if (scroll && window.innerWidth <= 900) document.getElementById('viewCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+window.smapSelect = c => select(c, true);
+
+// ===== 找 =====
+function normKey(t) { t = (t || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^S-/, ''); let m;
+  if ((m = t.match(/^(?:PS-?)?0*(\d{1,3})$/))) return 'PS-' + m[1].padStart(3, '0');
+  if ((m = t.match(/^(?:NO)?(\d+)#(\d+)$/))) return 'NO' + m[1] + '#' + m[2];
+  return t; }
+let findIndex = {};
+function doFind(raw) {
+  const msg = document.getElementById('findMsg'); raw = raw != null ? raw : document.getElementById('findBox').value;
+  if (!raw.trim()) return;
+  const code = findIndex[normKey(raw)];
+  if (code) { msg.innerHTML = `<span style="color:#2e7d32">✔ 在 <b>${code}</b>，已标红</span>`; select(code, true); }
+  else { msg.innerHTML = `<span style="color:#d62f4b">找不到「${esc(raw)}」</span>`; select(null); }
+}
+document.getElementById('findBtn').onclick = () => doFind();
+document.getElementById('findBox').addEventListener('keydown', e => { if (e.key === 'Enter') doFind(); });
+
+// ===== 表格 =====
+function slotTag(slot, isFreed) {
+  if (!slot) return '<span class="slotTag none">没记货位</span>';
+  return `<span class="slotTag${isFreed ? ' freed' : ''}">${slot}</span>`;
+}
+function rowsTable(list, freedMode) {
+  // list: [{pallet, ext, slot, contents:[{name, boxes}]}]，一个产品一行（跟邮件一样，混板一板几行）
+  let html = '<tr><th>托盘号</th><th>产品</th><th class="num">箱数</th><th>S仓编号</th><th>货位</th></tr>', n = 0, boxes = 0;
+  const pals = new Set();
+  for (const p of list) {
+    pals.add(p.pallet);
+    for (const c of p.contents) {
+      n++; boxes += c.boxes;
+      html += `<tr class="row" data-slot="${esc(p.slot || '')}" onclick="${p.slot ? `smapSelect('${p.slot}')` : ''}">
+        <td><a class="pal" href="javascript:void 0">${esc(p.pallet)}</a></td><td>${esc(c.name)}</td><td class="num">${c.boxes}箱</td>
+        <td><b>${esc(p.ext || '—')}</b></td><td>${slotTag(p.slot, freedMode)}</td></tr>`;
+    }
+  }
+  html += `<tr class="total"><td>合计 ${pals.size} 板</td><td>${n} 行</td><td class="num">${boxes}箱</td><td></td><td></td></tr>`;
+  return html;
+}
+const rowState = (used, n) => used >= n ? `满（${used} 板）` : used === 0 ? `全空（${n} 位）` : `${used} 板，空 ${n - used} 位`;
+function buildGrids() {
+  const defs = [{ col:'B', t:'B 列（左）— 从外往里 1→6', n:6 }, { col:'A', t:'A 列（右）— 从外往里 1→6', n:6 },
+                { col:'G', t:'G 列（靠右墙）— 面对货架从右往左 1→4', n:4, rtl:true }];
+  document.getElementById('grids').innerHTML = defs.map(d => {
+    const order = [...Array(d.n)].map((_,i)=>i+1); if (d.rtl) order.reverse();
+    let used = 0, h = `<div><b style="color:${COLORS[d.col]}">${d.t}</b><table><tr><th>层</th>${order.map(i=>`<th>${i}</th>`).join('')}<th>这一层</th></tr>`;
+    for (let lv = 4; lv >= 1; lv--) { let n = 0;
+      h += `<tr><th>${lv}</th>${order.map(i => { const code = `${d.col}-${lv}-${i}`, r = bySlot[code], f = freed[code]; if (r) n++;
+        const st = r ? 'background:#33475b;color:#fff' : f ? 'background:#ff1744;color:#fff' : 'color:#aaa';
+        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${r ? `<b>${esc(r.ext || '—')}</b>` : f ? '今天出' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
+      used += n; }
+    return h + `<tr class="total"><td>合计</td><td colspan="${d.n}">${4*d.n} 个位：有货 ${used}，空 ${4*d.n-used}</td><td>${rowState(used, 4*d.n)}</td></tr></table></div>`;
+  }).join('');
+}
+
+// ===== 读数据 =====
+function setData(d) {
+  D = d; bySlot = d.slots || {}; freed = {};
+  for (const o of d.out || []) if (o.slot && !bySlot[o.slot]) freed[o.slot] = o;
+  const names = [...new Set(Object.values(bySlot).map(mainName))].sort();
+  PCOLOR = Object.fromEntries(names.map((p, i) => [p, `hsl(${Math.round(i * 360 / Math.max(names.length,1))}, 62%, 48%)`]));
+  document.getElementById('legend').innerHTML = names.map(p => `<span><i style="background:${PCOLOR[p]}"></i>${esc(p)}</span>`).join('') +
+    '<span><i style="background:#ff1744"></i>这次出库空出来 / 选中</span><span><i style="background:#e3e6ea;border:1px solid #9aa3ad"></i>空位</span>';
+  document.getElementById('title').textContent = (d.date ? `出库通知 ${fmtDate(d.date)}` : '现在的情况') + `　（数据更新：${(d.generated_at || '').replace('T', ' ').slice(0, 16)}）`;
+  const outCard = document.getElementById('outCard');
+  if ((d.out || []).length) {
+    outCard.style.display = '';
+    document.getElementById('outTitle').textContent = `本次出库（${fmtDate(d.date)}）`;
+    const byPal = {}; for (const o of d.out) { (byPal[o.pallet] = byPal[o.pallet] || { pallet:o.pallet, ext:o.ext, slot:o.slot, contents:[] }).contents.push({ name:o.name, boxes:o.boxes }); }
+    document.getElementById('outTable').innerHTML = rowsTable(Object.values(byPal), true);
+  } else outCard.style.display = 'none';
+  const all = Object.entries(bySlot).map(([slot, p]) => ({ ...p, slot })).sort((a,b) => (a.ext || 'Z').localeCompare(b.ext || 'Z'));
+  document.getElementById('allTitle').textContent = `S 仓全部托盘（${Object.keys(bySlot).length + (d.unplaced || []).length} 板）`;
+  document.getElementById('allTable').innerHTML = rowsTable(all.concat((d.unplaced || []).map(p => ({ ...p, slot: null }))), false);
+  findIndex = {};
+  for (const [slot, p] of Object.entries(bySlot)) { if (p.ext) findIndex[normKey(p.ext)] = slot; findIndex[normKey(p.pallet)] = slot; }
+  for (const [slot, o] of Object.entries(freed)) { if (o.ext) findIndex[normKey(o.ext)] = findIndex[normKey(o.ext)] || slot; findIndex[normKey(o.pallet)] = findIndex[normKey(o.pallet)] || slot; }
+  for (const s of slots) findIndex[s.code] = s.code;
+  buildGrids(); select(null);
+  const f = new URLSearchParams(location.search).get('find'); if (f) { document.getElementById('findBox').value = f; doFind(f); }
+}
+// 数据文件是 data/xxx.js（里面写 window.SMAP_DATA = {...}），用 <script> 读：
+// 放到 GitHub 上能用，在电脑上直接双击 index.html 打开也能用（浏览器不让本地网页用 fetch 读文件）
+function loadScript(src) {
+  return new Promise(res => { const s = document.createElement('script'); s.src = src + '?t=' + Date.now();
+    s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s); });
+}
+async function load() {
+  const q = new URLSearchParams(location.search), d = (q.get('d') || 'latest').replace(/[^0-9a-z-]/gi, '');
+  const pick = document.getElementById('datePick');
+  if (await loadScript('data/index.js')) {
+    const dates = (window.SMAP_INDEX || {}).dates || [];
+    pick.innerHTML = '<option value="latest">现在的情况</option>' + dates.map(x => `<option value="${x}">出库通知 ${fmtDate(x)}</option>`).join('');
+    pick.value = dates.includes(d) ? d : 'latest';
+    pick.onchange = () => { const u = new URL(location.href); u.searchParams.set('d', pick.value); u.searchParams.delete('find'); location.href = u.toString(); };
+  } else pick.style.display = 'none';
+  window.SMAP_DATA = null;
+  if (!(await loadScript(`data/${d}.js`)) || !window.SMAP_DATA) {
+    document.getElementById('title').textContent = d === 'latest' ? '还没有数据（data 文件夹是空的）' : `找不到 ${fmtDate(d)} 的数据`;
+    return;
+  }
+  setData(window.SMAP_DATA);
+}
+window.addEventListener('resize', draw);
+load();
+})();
+</script>
+</body>
+</html>
