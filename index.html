@@ -47,7 +47,7 @@
   a.pal { color:#1a5fb4; font-weight:bold; text-decoration:underline; }
   .slotTag { display:inline-block; background:#1f2d3d; color:#fff; border-radius:4px; padding:0 6px; font-weight:bold; }
   .slotTag.freed { background:#ff1744; }
-  .slotTag.in { background:#2e9e44; }
+  .slotTag.in { background:#5b7a99; }
   .slotTag.none { background:#e0b400; color:#222; }
   .bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; align-items:center; }
   .bar button { font:inherit; font-size:14px; padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:5px; cursor:pointer; }
@@ -145,6 +145,7 @@ const LAYOUT = { B: { x0: 0.0 }, A: { x0: PW + 2.2 } };
 const WALL_X = LAYOUT.A.x0 + PW + 0.6;
 LAYOUT.G = { x0: WALL_X - PD };
 const G_GAP = 2.4, COLORS = { A:'#3b7dd8', B:'#2e9e6b', G:'#e8862a' };
+const C_USED = '#5b7a99', C_OUT = '#ff1744', C_SEL = '#ffc400';   // 占用、今天出货、点选
 const slots = [];
 for (const col of ['A','B']) for (let lv = 1; lv <= 4; lv++) for (let d = 1; d <= 6; d++)
   slots.push({ code:`${col}-${lv}-${d}`, col, lv, pos:d, x: LAYOUT[col].x0, y:(lv-1)*LH, z:(d-1)*(PD+GAP), w:PW, h:BOXH, d:PD });
@@ -233,11 +234,11 @@ function draw() {
   for (const { s } of boxes) {
     const code = s.code, rec = bySlot[code], fr = freed[code], isIn = rec && inSet.has(rec.pallet);
     let base, alpha = 1, edge = 'rgba(0,0,0,0.45)', lw = 1.2, empty = false;
-    if (code === selected) { base = '#ff1744'; alpha = pulse; edge = '#000'; lw = 3; }
+    // 只用三种颜色（ted 2026-11-30）：占用＝蓝灰、空闲＝浅灰半透明、今天出货＝红；点选的那一格闪黄
+    if (code === selected) { base = C_SEL; alpha = pulse; edge = '#000'; lw = 3; }
     else if (selVisible) { base = '#c9ced4'; alpha = rec ? 0.22 : 0.08; edge = 'rgba(0,0,0,0.12)'; }
-    else if (fr && !rec) { base = '#ff8a9b'; edge = '#d50032'; lw = 2; }
-    else if (isIn) { base = '#2e9e44'; edge = '#14531f'; lw = 2; }
-    else if (rec) { base = PCOLOR[mainName(rec)]; }
+    else if (fr && !rec) { base = C_OUT; edge = '#9b0020'; lw = 2.5; }
+    else if (rec) { base = C_USED; }
     else { base = '#dfe3e8'; alpha = 0.35; edge = 'rgba(80,90,100,0.35)'; empty = true; }
     const faces = boxFaces(s.x, s.y, s.z, s.w, s.h, s.d).map((f, i) => {
       const pts = f.map(p => pr(...p)); return { i, pts, depth: pts.reduce((a, p) => a + p[2], 0) / 4 };
@@ -308,10 +309,10 @@ function draw() {
     ctx.font = 'bold 16px "Microsoft YaHei",sans-serif';
     const bw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 22, bh = 50;
     const bx = Math.max(6, Math.min(W - bw - 6, top[0] - bw/2)), by = Math.max(6, top[1] - 70 - bh);
-    ctx.strokeStyle = '#ff1744'; ctx.lineWidth = 3; line([bx + bw/2, by + bh], top);
-    ctx.beginPath(); ctx.arc(top[0], top[1], 6, 0, Math.PI*2); ctx.fillStyle = '#ff1744'; ctx.fill();
-    ctx.fillStyle = '#ff1744'; ctx.fillRect(bx, by, bw, bh); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh); ctx.lineWidth = 1;
-    ctx.fillStyle = '#fff'; ctx.fillText(lines[0], bx + bw/2, by + 16);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; line([bx + bw/2, by + bh], top);
+    ctx.beginPath(); ctx.arc(top[0], top[1], 6, 0, Math.PI*2); ctx.fillStyle = '#000'; ctx.fill();
+    ctx.fillStyle = C_SEL; ctx.fillRect(bx, by, bw, bh); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh); ctx.lineWidth = 1;
+    ctx.fillStyle = '#222'; ctx.fillText(lines[0], bx + bw/2, by + 16);
     ctx.font = '14px "Microsoft YaHei",sans-serif'; ctx.fillText(lines[1], bx + bw/2, by + 36);
   }
 }
@@ -425,9 +426,8 @@ function buildGrids() {
     let used = 0, h = `<div><b style="color:${COLORS[d.col]}">${d.t}</b><table><tr><th>层</th>${order.map(i=>`<th>${i}</th>`).join('')}<th>这一层</th></tr>`;
     for (let lv = 4; lv >= 1; lv--) { let n = 0;
       h += `<tr><th>${lv}</th>${order.map(i => { const code = `${d.col}-${lv}-${i}`, r = bySlot[code], f = freed[code]; if (r) n++;
-        const isIn = r && inSet.has(r.pallet);
-        const st = isIn ? 'background:#2e9e44;color:#fff' : r ? 'background:#33475b;color:#fff' : f ? 'background:#ff1744;color:#fff' : 'color:#aaa';
-        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${isIn ? '今天进<br>' : ''}${r ? `<b>${esc(r.ext || '—')}</b>` : f ? '今天出' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
+        const st = r ? `background:${C_USED};color:#fff` : f ? `background:${C_OUT};color:#fff` : 'color:#aaa';
+        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${r ? `<b>${esc(r.ext || '—')}</b>` : f ? '<b>今天出</b>' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
       used += n; }
     return h + `<tr class="total"><td>合计</td><td colspan="${d.n}">${4*d.n} 个位：有货 ${used}，空 ${4*d.n-used}</td><td>${rowState(used, 4*d.n)}</td></tr></table></div>`;
   }).join('');
@@ -447,8 +447,12 @@ function setData(d) {
   for (const o of d.out || []) if (o.slot && !bySlot[o.slot]) freed[o.slot] = o;
   const names = [...new Set(Object.values(bySlot).map(mainName))].sort();
   PCOLOR = Object.fromEntries(names.map((p, i) => [p, `hsl(${Math.round(i * 360 / Math.max(names.length,1))}, 62%, 48%)`]));
-  document.getElementById('legend').innerHTML = names.map(p => `<span><i style="background:${PCOLOR[p]}"></i>${esc(p)}</span>`).join('') +
-    '<span><i style="background:#2e9e44"></i>今天转进来</span><span><i style="background:#ff1744"></i>这次出库空出来 / 选中</span><span><i style="background:#e3e6ea;border:1px solid #9aa3ad"></i>空位</span>';
+  const nUsed = Object.keys(bySlot).length, nOut = Object.keys(freed).length;
+  document.getElementById('legend').innerHTML =
+    `<span><i style="background:${C_USED}"></i>占用 ${nUsed}</span>` +
+    `<span><i style="background:#e3e6ea;border:1px solid #9aa3ad"></i>空闲 ${Math.max(0, slots.length - nUsed - nOut)}</span>` +
+    (nOut ? `<span><i style="background:${C_OUT}"></i><b>今天出货 ${nOut}</b></span>` : '') +
+    `<span><i style="background:${C_SEL}"></i>点选的那一格（闪）</span>`;
   document.getElementById('title').textContent = (d.date ? `出库通知 ${fmtDate(d.date)}` : '现在的情况') + `　（数据更新：${(d.generated_at || '').replace('T', ' ').slice(0, 16)}）`;
   const outCard = document.getElementById('outCard');
   if ((d.out || []).length) {
