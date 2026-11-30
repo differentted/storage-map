@@ -457,7 +457,7 @@ function setData(d) {
   const outCard = document.getElementById('outCard');
   if ((d.out || []).length) {
     outCard.style.display = '';
-    document.getElementById('outTitle').textContent = `本次出库（${fmtDate(d.date)}）`;
+    document.getElementById('outTitle').textContent = d.date ? `本次出库（${fmtDate(d.date)}）` : '今天出库';
     const byPal = {}; for (const o of d.out) { (byPal[o.pallet] = byPal[o.pallet] || { pallet:o.pallet, ext:o.ext, slot:o.slot, contents:[] }).contents.push({ name:o.name, boxes:o.boxes }); }
     document.getElementById('outTable').innerHTML = rowsTable(Object.values(byPal), true);
   } else outCard.style.display = 'none';
