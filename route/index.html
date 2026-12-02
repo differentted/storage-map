@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="今天送货">
+<title>今天送货</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1d2433;--sub:#5b6577;--line:#e3e7ee;--blue:#1f6feb;--green:#1a7f37;--red:#c62828;--amber:#b26a00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:12px 12px 40px}
+h1{font-size:20px;margin:4px 0 2px}
+.sub{color:var(--sub);font-size:14px}
+.warn{background:#fff4e5;border:1px solid #f0c27b;color:#7a4b00;padding:10px 12px;border-radius:10px;margin:10px 0;font-size:15px}
+.bad{background:#fdecea;border-color:#f3b0aa;color:var(--red)}
+.btn{display:block;width:100%;text-align:center;background:var(--blue);color:#fff;border:0;border-radius:10px;padding:12px;font-size:16px;font-weight:600;text-decoration:none;margin:8px 0}
+.btn.ghost{background:#fff;color:var(--blue);border:1px solid var(--blue)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.card.done{opacity:.5}
+.row{display:flex;gap:10px;align-items:flex-start}
+.no{flex:0 0 34px;height:34px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.card.done .no{background:var(--green)}
+.name{font-weight:700;font-size:17px}
+.addr{color:var(--sub);font-size:14px;word-break:break-word}
+.inv{color:var(--sub);font-size:13px}
+ul{margin:8px 0 0;padding-left:18px}
+li{margin:2px 0}
+.q{font-weight:700}
+.acts{display:flex;gap:8px;margin-top:10px}
+.acts a,.acts button{flex:1;text-align:center;border-radius:9px;padding:10px;font-size:15px;font-weight:600;text-decoration:none;border:1px solid var(--blue);background:#fff;color:var(--blue)}
+.acts .ok{border-color:var(--green);color:var(--green)}
+.card.done .acts .ok{background:var(--green);color:#fff}
+h2{font-size:17px;margin:18px 0 4px}
+.lock{max-width:360px;margin:60px auto;text-align:center}
+.lock input{width:100%;font-size:18px;padding:12px;border:1px solid var(--line);border-radius:10px;margin:12px 0}
+.small{font-size:13px;color:var(--sub)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="lock" class="lock hidden">
+  <h1>今天送货</h1>
+  <div class="sub">请输入老板给的密码</div>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="密码">
+  <label class="small"><input id="keep" type="checkbox" checked style="width:auto;margin:0 6px 0 0">在这台手机上记住</label>
+  <button class="btn" id="go">打开</button>
+  <div id="err" class="warn bad hidden"></div>
+</div>
+<div id="app" class="hidden"></div>
+<script>
+const PLAIN = {"date": "2026-12-02", "generated": "02/12/2026 23:58", "depot": {"label": "Condell Park", "nav": "Condell Park NSW", "approx": true}, "back": true, "back_km": 5.6, "total_km": 53.2, "method": "真实道路", "stops": [{"seq": 1, "name": "Ocean Treasure Asian Dining Blacktown 粤皇軒", "addr": "40 Second Ave, Blacktown NSW 2148", "src": "单上的地址", "km": 25.6, "inv": ["04250"], "items": [{"n": "咸蛋黄粒（整箱）SaltedEgg（whole ctn）", "d": "17.5kg/ctn 2.5kg/bag $46/kg", "q": 3}]}, {"seq": 2, "name": "郭珍", "addr": "79 Clapham Rd, Sefton NSW 2162", "src": "单上的地址", "km": 21.6, "inv": ["（ted 加的，不在开单里）"], "items": []}, {"seq": 3, "name": "林芳", "addr": "28 Carlingford St, Regents Park NSW 2143", "src": "单上的地址", "km": 0.4, "inv": ["（ted 加的，不在开单里）"], "items": []}], "missing": [{"name": "The Scholar Chinese Seafood Restaurant 新煮意", "addr": "23 Woolley St, Dickson ACT 2602", "why": "单上的地址在悉尼地图上查不到（可能不在悉尼，或写的不是地址）", "inv": ["04248"], "items": [{"n": "河粉GuangzhouFrozenRice Noodle", "d": "15kg/ctn 1kg/bag", "q": 2}, {"n": "泡椒鱼皮", "d": "150g*50包", "q": 2}, {"n": "千丝炸牛奶", "d": "20bags*250g*10pcs", "q": 1}, {"n": "鱿鱼三宝", "d": "300g*20包", "q": 1}, {"n": "样品", "d": "麻辣花螺，藤椒核桃，AAA冬 菇，AA冬菇", "q": 4}]}, {"name": "Big Z fried skewers Rousehil", "addr": "GR 132 ROUSEHILLTOWNCENTRE Jenny 0452566659", "why": "单上的地址在悉尼地图上查不到（可能不在悉尼，或写的不是地址）", "inv": ["04252"], "items": [{"n": "熊大棒", "d": "10包*10串", "q": 1}, {"n": "黑臭豆腐串", "d": "6包20串/包", "q": 1}, {"n": "黄臭豆腐串", "d": "6包/箱20串/包", "q": 1}, {"n": "脆皮年糕串", "d": "20串*10包", "q": 5}, {"n": "龙珠串", "d": "40g*20串*5包", "q": 5}, {"n": "脆皮山药串", "d": "60g10串10包", "q": 1}, {"n": "酸豆角爆汁茗皮（扁箱子）", "d": "5串*550g*20bags", "q": 1}, {"n": "面筋串", "d": "60g*20串*10包", "q": 1}, {"n": "样品", "d": "芝麻球串*1", "q": 1}]}, {"name": "伟哥", "addr": "", "why": "没有地址", "inv": ["04258"], "items": [{"n": "千岛贝", "d": "500g/包", "q": 64}]}]};
+const BLOB = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}, del(k){try{localStorage.removeItem(k)}catch(e){}} };
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function decrypt(pw, blob){
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:b64(blob.salt), iterations:blob.it}, base, 512));
+  const hk = raw => crypto.subtle.importKey('raw', raw, {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  const ek = await hk(bits.slice(0,32)), mk = await hk(bits.slice(32));
+  const nonce = b64(blob.nonce), ct = b64(blob.ct), tag = b64(blob.tag);
+  const macIn = new Uint8Array(nonce.length + ct.length); macIn.set(nonce); macIn.set(ct, nonce.length);
+  const t = new Uint8Array(await crypto.subtle.sign('HMAC', mk, macIn));
+  if (t.length !== tag.length || t.some((v,i) => v !== tag[i])) throw new Error('密码不对');
+  const nb = Math.ceil(ct.length / 32);
+  const blocks = await Promise.all(Array.from({length:nb}, (_, i) => {
+    const m = new Uint8Array(nonce.length + 4); m.set(nonce); new DataView(m.buffer).setUint32(nonce.length, i);
+    return crypto.subtle.sign('HMAC', ek, m);
+  }));
+  const pt = new Uint8Array(ct.length);
+  blocks.forEach((b, i) => { const u = new Uint8Array(b); for (let j = 0; j < 32 && i*32+j < ct.length; j++) pt[i*32+j] = ct[i*32+j] ^ u[j]; });
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+const gmaps = (dest, way) => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(dest) + (way && way.length ? '&waypoints=' + encodeURIComponent(way.join('|')) : '');
+const one = a => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(a);
+
+function todayStr(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function dmy(iso){ const [y,m,d] = iso.split("-"); return `${+m}月${+d}日`; }
+
+function items(list){
+  if (!list || !list.length) return '';
+  return '<ul>' + list.map(i => `<li>${esc(i.n)}${i.d ? ` <span class="small">${esc(i.d)}</span>` : ''} × <span class="q">${esc(i.q)}</span></li>`).join('') + '</ul>';
+}
+
+function render(D){
+  const doneKey = 'route-done-' + D.date;
+  let done = {}; try { done = JSON.parse(store.get(doneKey) || '{}'); } catch(e) {}
+  const stops = D.stops || [], miss = D.missing || [];
+  let h = `<h1>${dmy(D.date)} 送货路线</h1>
+    <div class="sub">共 ${stops.length + miss.length} 家 · 排好顺序 ${stops.length} 家 · 全程约 ${D.total_km} 公里${D.back ? '（含回 ' + esc(D.depot.label) + '）' : ''}</div>
+    <div class="sub">从 ${esc(D.depot.label)} 出发${D.back ? '，送完回 ' + esc(D.depot.label) : ''} · 更新 ${esc(D.generated)}（下拉刷新看最新）</div>`;
+  if (D.date !== todayStr()) h += `<div class="warn bad">这是 <b>${dmy(D.date)}</b> 的路线，今天的单还没出来。</div>`;
+  if (D.method && D.method.indexOf('直线') >= 0) h += `<div class="warn">这次顺序是按直线距离估的，可能不是最顺路。</div>`;
+  if (stops.length){
+    // Google 地图一次最多带 9 个经过点：每 10 家一段，从手机现在的位置出发
+    for (let i = 0; i < stops.length; i += 10){
+      const seg = stops.slice(i, i + 10), last = seg[seg.length - 1];
+      const label = stops.length > 10 ? `🧭 按顺序导航：第 ${i+1}–${i+seg.length} 家` : '🧭 按顺序全部导航（Google 地图）';
+      h += `<a class="btn" href="${gmaps(last.addr, seg.slice(0, -1).map(s => s.addr))}" target="_blank" rel="noopener">${label}</a>`;
+    }
+  }
+  h += stops.map(s => `<div class="card${done[s.seq] ? ' done' : ''}" data-seq="${s.seq}">
+      <div class="row"><div class="no">${s.seq}</div><div style="flex:1">
+        <div class="name">${esc(s.name)}</div>
+        <div class="addr">${esc(s.addr)}</div>
+        <div class="inv">单号 ${esc(s.inv.join('、'))}${s.km ? ' · 离上一站约 ' + s.km + ' 公里' : ''}</div>
+        ${items(s.items)}
+      </div></div>
+      <div class="acts"><a href="${one(s.addr)}" target="_blank" rel="noopener">导航去这家</a><button class="ok" data-seq="${s.seq}">${done[s.seq] ? '✓ 已送到' : '送到了'}</button></div>
+    </div>`).join('');
+  if (D.back && stops.length) h += `<a class="btn ghost" href="${one(D.depot.nav)}" target="_blank" rel="noopener">送完了：导航回 ${esc(D.depot.label)}</a>`;
+  if (miss.length){
+    h += `<h2>没排进顺序的（${miss.length} 家）</h2><div class="small">没有地址或地址查不到，先问老板。</div>`;
+    h += miss.map(s => `<div class="card"><div class="name">${esc(s.name)}</div>
+      <div class="addr">${s.addr ? esc(s.addr) : '没有地址'}</div>
+      <div class="warn" style="margin:6px 0">${esc(s.why)}</div>
+      <div class="inv">单号 ${esc(s.inv.join('、'))}</div>${items(s.items)}
+      ${s.addr ? `<div class="acts"><a href="${one(s.addr)}" target="_blank" rel="noopener">用这个地址导航</a></div>` : ''}</div>`).join('');
+  }
+  if (!stops.length && !miss.length) h += `<div class="warn">今天还没有单。</div>`;
+  h += `<div class="small" style="margin-top:18px">顺序只是大概，实际跟着 Google 导航走。「送到了」只记在这台手机上，帮你自己看进度。</div>`;
+  if (BLOB) h += `<button class="btn ghost" id="logout" style="margin-top:14px">退出（下次要重新输密码）</button>`;
+  const app = $('#app'); app.innerHTML = h; app.classList.remove('hidden');
+  app.querySelectorAll('button.ok').forEach(b => b.onclick = () => {
+    const k = b.dataset.seq; done[k] = !done[k]; store.set(doneKey, JSON.stringify(done)); render(D);
+  });
+  const lo = $('#logout'); if (lo) lo.onclick = () => { store.del('route-pw'); location.reload(); };
+}
+
+async function openRoute(pw, remember){
+  try {
+    const D = await decrypt(pw, BLOB);
+    if (remember) store.set('route-pw', pw);
+    $('#lock').classList.add('hidden'); render(D);
+  } catch (e) {
+    store.del('route-pw');
+    $('#lock').classList.remove('hidden');
+    const er = $('#err'); er.textContent = (e && e.message === '密码不对') ? '密码不对，请再试一次。' : '打不开：' + (e && e.message || e); er.classList.remove('hidden');
+  }
+}
+
+if (PLAIN) render(PLAIN);
+else if (BLOB) {
+  const saved = store.get('route-pw');
+  if (saved) openRoute(saved, true); else $('#lock').classList.remove('hidden');
+  $('#go').onclick = () => openRoute($('#pw').value.trim(), $('#keep').checked);
+  $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); });
+}
+</script>
+</body>
+</html>
