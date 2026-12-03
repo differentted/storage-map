@@ -420,7 +420,7 @@ function rowsTable(list, freedMode) {
 const rowState = (used, n) => used >= n ? `满（${used} 板）` : used === 0 ? `全空（${n} 位）` : `${used} 板，空 ${n - used} 位`;
 function buildGrids() {
   const defs = [{ col:'B', t:'B 列（左）— 从外往里 1→6', n:6 }, { col:'A', t:'A 列（右）— 从外往里 1→6', n:6 },
-                { col:'G', t:'G 列（靠右墙）— 面对货架从右往左 1→4（1 号在里面，4 号靠门口）', n:4, rtl:true }];
+                { col:'G', t:'G 列（靠右墙）— 面对货架从左往右 1→4（1 号在里面，4 号靠门口）', n:4 }];
   document.getElementById('grids').innerHTML = defs.map(d => {
     const order = [...Array(d.n)].map((_,i)=>i+1); if (d.rtl) order.reverse();
     let used = 0, h = `<div><b style="color:${COLORS[d.col]}">${d.t}</b><table><tr><th>层</th>${order.map(i=>`<th>${i}</th>`).join('')}<th>这一层</th></tr>`;
