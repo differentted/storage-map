@@ -47,7 +47,7 @@
   a.pal { color:#1a5fb4; font-weight:bold; text-decoration:underline; }
   .slotTag { display:inline-block; background:#1f2d3d; color:#fff; border-radius:4px; padding:0 6px; font-weight:bold; }
   .slotTag.freed { background:#ff1744; }
-  .slotTag.in { background:#5b7a99; }
+  .slotTag.in { background:#8e44ad; }
   .slotTag.none { background:#e0b400; color:#222; }
   .bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; align-items:center; }
   .bar button { font:inherit; font-size:14px; padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:5px; cursor:pointer; }
@@ -81,7 +81,7 @@
  <div class="left">
   <div class="card" id="inCard" style="display:none">
     <h2 id="inTitle" style="color:#2e9e44">本次转入</h2>
-    <div class="hint" style="margin:0 0 6px">从别的仓转进 S 仓的板。点一行，右边的立体图会把那一板标红（今天进的板平时显示绿色）。</div>
+    <div class="hint" style="margin:0 0 6px">从别的仓转进 S 仓的板。点一行，右边的立体图会把那一板标红（今天进的板平时显示紫色）。</div>
     <table id="inTable"></table>
   </div>
   <div class="card" id="outCard" style="display:none">
@@ -145,7 +145,7 @@ const LAYOUT = { B: { x0: 0.0 }, A: { x0: PW + 2.2 } };
 const WALL_X = LAYOUT.A.x0 + PW + 0.6;
 LAYOUT.G = { x0: WALL_X - PD };
 const G_GAP = 2.4, COLORS = { A:'#3b7dd8', B:'#2e9e6b', G:'#e8862a' };
-const C_USED = '#5b7a99', C_OUT = '#ff1744', C_SEL = '#ffc400';   // 占用、今天出货、点选
+const C_USED = '#5b7a99', C_OUT = '#ff1744', C_SEL = '#ffc400', C_IN = '#8e44ad';   // 占用、今天出货、点选、今天进（紫，ted 2026-12-03）
 const slots = [];
 for (const col of ['A','B']) for (let lv = 1; lv <= 4; lv++) for (let d = 1; d <= 6; d++)
   slots.push({ code:`${col}-${lv}-${d}`, col, lv, pos:d, x: LAYOUT[col].x0, y:(lv-1)*LH, z:(d-1)*(PD+GAP), w:PW, h:BOXH, d:PD });
@@ -238,6 +238,7 @@ function draw() {
     if (code === selected) { base = C_SEL; alpha = pulse; edge = '#000'; lw = 3; }
     else if (selVisible) { base = '#c9ced4'; alpha = rec ? 0.22 : 0.08; edge = 'rgba(0,0,0,0.12)'; }
     else if (fr && !rec) { base = C_OUT; edge = '#9b0020'; lw = 2.5; }
+    else if (isIn) { base = C_IN; edge = '#4a1a5e'; lw = 2.5; }
     else if (rec) { base = C_USED; }
     else { base = '#dfe3e8'; alpha = 0.35; edge = 'rgba(80,90,100,0.35)'; empty = true; }
     const faces = boxFaces(s.x, s.y, s.z, s.w, s.h, s.d).map((f, i) => {
@@ -426,8 +427,9 @@ function buildGrids() {
     let used = 0, h = `<div><b style="color:${COLORS[d.col]}">${d.t}</b><table><tr><th>层</th>${order.map(i=>`<th>${i}</th>`).join('')}<th>这一层</th></tr>`;
     for (let lv = 4; lv >= 1; lv--) { let n = 0;
       h += `<tr><th>${lv}</th>${order.map(i => { const code = `${d.col}-${lv}-${i}`, r = bySlot[code], f = freed[code]; if (r) n++;
-        const st = r ? `background:${C_USED};color:#fff` : f ? `background:${C_OUT};color:#fff` : 'color:#aaa';
-        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${r ? `<b>${esc(r.ext || '—')}</b>` : f ? '<b>今天出</b>' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
+        const ri = r && inSet.has(r.pallet);
+        const st = r ? `background:${ri ? C_IN : C_USED};color:#fff` : f ? `background:${C_OUT};color:#fff` : 'color:#aaa';
+        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${r ? `${ri ? '<div style="font-size:11px">今天进</div>' : ''}<b>${esc(r.ext || '—')}</b>` : f ? '<b>今天出</b>' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
       used += n; }
     return h + `<tr class="total"><td>合计</td><td colspan="${d.n}">${4*d.n} 个位：有货 ${used}，空 ${4*d.n-used}</td><td>${rowState(used, 4*d.n)}</td></tr></table></div>`;
   }).join('');
@@ -440,7 +442,7 @@ function setData(d) {
   const inCard = document.getElementById('inCard');
   if ((d.in || []).length) {
     inCard.style.display = '';
-    document.getElementById('inTitle').textContent = `本次转入 S 仓（${fmtDate(d.date)}）`;
+    document.getElementById('inTitle').textContent = d.date ? `本次进 S 仓（${fmtDate(d.date)}）` : '今天进 S 仓';
     const byPal = {}; for (const o of d.in) { (byPal[o.pallet] = byPal[o.pallet] || { pallet:o.pallet, from:o.from, ext:o.ext, slot:o.slot, contents:[] }).contents.push({ name:o.name, boxes:o.boxes }); }
     document.getElementById('inTable').innerHTML = rowsTable(Object.values(byPal), 'in');
   } else inCard.style.display = 'none';
@@ -448,8 +450,10 @@ function setData(d) {
   const names = [...new Set(Object.values(bySlot).map(mainName))].sort();
   PCOLOR = Object.fromEntries(names.map((p, i) => [p, `hsl(${Math.round(i * 360 / Math.max(names.length,1))}, 62%, 48%)`]));
   const nUsed = Object.keys(bySlot).length, nOut = Object.keys(freed).length;
+  const nIn = Object.values(bySlot).filter(r => inSet.has(r.pallet)).length;
   document.getElementById('legend').innerHTML =
-    `<span><i style="background:${C_USED}"></i>占用 ${nUsed}</span>` +
+    `<span><i style="background:${C_USED}"></i>占用 ${nUsed - nIn}</span>` +
+    (nIn ? `<span><i style="background:${C_IN}"></i><b>今天进 ${nIn}</b></span>` : '') +
     `<span><i style="background:#e3e6ea;border:1px solid #9aa3ad"></i>空闲 ${Math.max(0, slots.length - nUsed - nOut)}</span>` +
     (nOut ? `<span><i style="background:${C_OUT}"></i><b>今天出货 ${nOut}</b></span>` : '') +
     `<span><i style="background:${C_SEL}"></i>点选的那一格（闪）</span>`;
