@@ -65,7 +65,7 @@
   .grids td.slot { cursor:pointer; }
   .grids td.slot.sel { outline:3px solid var(--sel); }
   /* 手机上：手指上下滑 = 滚动网页，左右滑 = 转动立体图（以前整块图都吃掉了手指，网页滑不动） */
-  @media (max-width: 900px) { canvas { touch-action:pan-y; height:68vh; } }
+  @media (max-width: 900px) { canvas { height:68vh; } }
   @media (max-width: 600px) { canvas { height:92vw; max-height:78vh; } }
   @media (max-width: 600px) { .wrap { padding:10px; } }
 </style>
@@ -125,7 +125,7 @@
     </div>
     <div id="info"></div>
     <div class="bar legend" id="legend" style="margin-top:8px"></div>
-    <div class="hint">右下角按钮：▲▼◀▶ 转角度，＋－ 放大缩小，<b>看乱了点「回正」</b>。电脑也可以鼠标拖动、滚轮缩放；手机左右滑 = 转动，上下滑 = 滚动网页。点格子 = 看是什么货。这个网页只能看，不能改。</div>
+    <div class="hint">右下角按钮：▲▼◀▶ 转角度，＋－ 放大缩小，<b>看乱了点「回正」</b>。跟 Newbee 一样：电脑鼠标左键拖 = 转动、右键拖 = 平移、滚轮 = 放大缩小；手机一根手指转、两根手指放大和平移（要滚动网页，按图外面的地方滑）。点格子 = 看是什么货。这个网页只能看，不能改。</div>
   </div>
  </div>
  </div>
@@ -137,7 +137,9 @@
   <div class="hint" style="text-align:center">跟 Newbee 的仓位图一样画整个冷库（站在门口这边看）。编号规则：排-层-位，1 层在地上。A 排最前面靠门口那面墙、B 排在 A 排后面，都是从左往右 1～6；G 排在左前方，从右往左 1～4（1 号靠 A 排那头）。图上只写 S 仓编号，点一板能看到原来是我们哪个托盘。箱数以我们的记录为准。</div>
 </div>
 
-<script src="smap3d.js?v=20261211"></script>
+<script src="vendor/three-r128/three.min.js"></script>
+<script src="vendor/three-r128/OrbitControls.js"></script>
+<script src="smap3d.js?v=20261211c"></script>
 <script>
 (function () {
 // ===== 货架几何和画法在 smap3d.js（跟 Newbee 一样的样子，和库存软件共用；库存软件上传时自动复制过来，2026-12-11） =====
@@ -152,17 +154,15 @@ const origin = p => (p.pallet || '').replace(/^S-/, '');   // 原来我们的托
 
 let D = null, bySlot = {}, freed = {}, inSet = new Set();
 const NARROW = window.innerWidth <= 600;
-const VIEWS = { default: NARROW ? {yaw:0.1, pitch:0.85} : {yaw:0.22, pitch:0.72}, front:{yaw:0, pitch:0.22}, top:{yaw:0, pitch:1.5} };
-let yaw = VIEWS.default.yaw, pitch = VIEWS.default.pitch, zoom = 1, labelMode = 'ps', levelFilter = 0, colFilter = 'ALL', selected = null, showFree = false;
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let labelMode = 'ps', levelFilter = 0, colFilter = 'ALL', selected = null, showFree = false;
+// 立体图用 three.js（跟 Newbee 一样：拖 = 转，松手慢慢停；滚轮 / 两指 = 放大；右键 / 两指拖 = 平移）
+const cv = document.getElementById('cv');
+const view = M.create(cv, { narrow: NARROW });
 const visible = s => (levelFilter === 0 || s.lv === levelFilter) && (colFilter === 'ALL' || s.col === colFilter);
 const mainName = p => short(p.contents[0].name);
 
-let hitList = [];
 function draw() {
-  if (!D) return;
-  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-  cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  if (!D || !view) return;
   const selVisible = selected && byCode[selected] && visible(byCode[selected]);
   const pulse = 0.7 + 0.3 * Math.abs(Math.sin(performance.now() / 260));
   const look = s => {
@@ -182,41 +182,41 @@ function draw() {
     callout = rec ? [`${rec.ext || '（还没有 S 仓编号）'} · ${selected}`, `${mainName(rec)}${rec.contents.length > 1 ? '（混板）' : ''} ${rec.boxes} 箱 · 原托盘 ${origin(rec)}`]
             : fr ? [`${selected} · 这次出库，已空`, `${fr.ext || ''} 原托盘 ${origin(fr)}`] : [selected, '空位'];
   }
-  hitList = M.render(ctx, W, H, { yaw, pitch, zoom, levelFilter, colFilter, look, selected: selVisible ? selected : null, callout, narrow: NARROW }).hits;
+  view.update({ levelFilter, colFilter, look, selected: selVisible ? selected : null, callout });
 }
 
-// ===== 转动 / 点选 =====
-let drag = null, moved = false;
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); drag = {x:e.clientX, y:e.clientY, yaw, pitch}; moved = false; });
-cv.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (Math.abs(dx)+Math.abs(dy) > 4) moved = true;
-  yaw = drag.yaw - dx*0.008; pitch = Math.max(-0.2, Math.min(1.55, drag.pitch + dy*0.006)); draw(); });
-cv.addEventListener('pointerup', e => { if (drag && !moved) { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  select(M.hit(hitList, x, y)); } drag = null; });
-cv.addEventListener('pointercancel', () => { drag = null; });   // 手机上开始上下滑网页时，浏览器会取消这次拖动
-cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.5, Math.min(3, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, {passive:false});
+// ===== 点选（转动、放大、平移交给 three.js 的 OrbitControls） =====
+let down = null;
+if (view) {
+  view.dom.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, moved: false }; });
+  window.addEventListener('pointermove', e => { if (down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) {
+    down.moved = true; document.querySelectorAll('[data-view]').forEach(x => x.classList.remove('on')); } });
+  window.addEventListener('pointerup', e => {
+    if (down && !down.moved && e.button === 0 && e.target === view.dom) select(view.pickAt(e.clientX, e.clientY));
+    down = null; });
+  window.addEventListener('pointercancel', () => { down = null; });
+  view.dom.addEventListener('contextmenu', e => e.preventDefault());
+}
 const group = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); document.querySelectorAll(sel).forEach(x => x.classList.toggle('on', x === b)); draw(); });
-group('[data-view]', b => { const v = VIEWS[b.dataset.view]; yaw = v.yaw; pitch = v.pitch; zoom = 1; });
-// 转向按钮：每点一下转一点；「回正」回到一开始的角度和大小（手机上只看一层时回到从上往下看）
+group('[data-view]', b => { if (view) view.setView(b.dataset.view, colFilter); });
+// 转向按钮：每点一下转一点；「回正」回到一开始的角度和大小
 document.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => {
+  if (!view) return;
   const k = b.dataset.rot;
   if (k === 'reset') {
-    const v = NARROW && levelFilter ? { yaw: 0.12, pitch: 1.1 } : VIEWS.default;
-    yaw = v.yaw; pitch = v.pitch; zoom = 1;
+    view.setView(NARROW && levelFilter ? 'top' : 'default', colFilter);
     document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === 'default'));
-  } else {
-    if (k === 'left') yaw += 0.26; if (k === 'right') yaw -= 0.26;
-    if (k === 'up') pitch = Math.min(1.55, pitch + 0.15); if (k === 'down') pitch = Math.max(-0.2, pitch - 0.15);
-    if (k === 'in') zoom = Math.min(3, zoom * 1.2); if (k === 'out') zoom = Math.max(0.5, zoom / 1.2);
-    document.querySelectorAll('[data-view]').forEach(x => x.classList.remove('on'));
-  }
-  draw();
+  } else { view.nudge(k); document.querySelectorAll('[data-view]').forEach(x => x.classList.remove('on')); }
 });
 group('[data-label]', b => { labelMode = b.dataset.label; });
 group('[data-level]', b => { levelFilter = +b.dataset.level;
-  // 手机上只看一层时，换成从上往下斜看，货架竖着排、格子更大
-  if (NARROW) { const v = levelFilter ? { yaw: 0.12, pitch: 1.1 } : VIEWS.default; yaw = v.yaw; pitch = v.pitch; zoom = 1; } });
-group('[data-col]', b => { colFilter = b.dataset.col; });
+  // 手机上只看一层时，换成从上往下看，格子更大
+  if (NARROW && view) view.setView(levelFilter ? 'top' : 'default', colFilter); });
+function setCol(c) {
+  colFilter = c; document.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x.dataset.col === c));
+  if (view) view.focus(c);
+}
+group('[data-col]', b => setCol(b.dataset.col));
 document.getElementById('btnFree').onclick = e => {   // 跟 Newbee 的「Show Free Spaces」一样：空位显示成绿色
   showFree = !showFree; e.target.classList.toggle('on', showFree); draw(); };
 
@@ -225,9 +225,9 @@ function select(code, scroll) {
   selected = code; clearInterval(pulseTimer);
   const s = code && byCode[code];
   // 从清单点、或者找编号：直接放大到那一排（跟 Newbee 一样），看得清是哪一格
-  if (s && (scroll || !visible(s))) { levelFilter = 0; colFilter = scroll ? s.col : 'ALL';
+  if (s && (scroll || !visible(s))) { levelFilter = 0;
     document.querySelectorAll('[data-level]').forEach(x => x.classList.toggle('on', x.dataset.level === '0'));
-    document.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x.dataset.col === colFilter)); }
+    setCol(scroll ? s.col : 'ALL'); }
   if (code) { const t0 = Date.now(); pulseTimer = setInterval(() => { draw(); if (Date.now() - t0 > 6000) clearInterval(pulseTimer); }, 60); }
   const info = document.getElementById('info');
   const rec = code && bySlot[code], fr = code && freed[code];
@@ -361,7 +361,6 @@ async function load() {
   }
   setData(window.SMAP_DATA);
 }
-window.addEventListener('resize', draw);
 load();
 })();
 </script>

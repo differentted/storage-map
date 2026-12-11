@@ -1,9 +1,11 @@
-/* S 仓立体货位图的画法（2026-12-11 改成跟 Newbee 一样的样子，ted 要求）。
+/* S 仓立体货位图（2026-12-11：用 three.js 真 3D，跟 Newbee 一样顺滑，ted 要求）。
    库存软件 /s-map 和 GitHub 只读网页（storage-map）共用这一个文件：改这里两边一起变。
-   主文件在 库存管理软件\app\static\smap3d.js；site_publish 上传网页时自动复制一份到网站文件夹，不要只改网站那份。
-   布局数字照 Newbee 的 Freezer Room 3D（app.newbeeau.com）：整个冷库 43.5 × 19.2 米，A～G 七排货架 + Holding 暂放区。
-   我们用 A、B、G 三排（myAisles），别的排只画货架框。
-   编号：列-层-位，1 层在地上；A～E 排 1 号在左边，从左往右数；G 排 1 号在右边（靠 A 排那头）；F 排沿左墙，1 号靠门口。 */
+   主文件在 库存管理软件\app\static\smap3d.js；site_publish 上传网页时自动复制一份（连同 vendor\three-r128）到网站文件夹，不要只改网站那份。
+   要先加载 vendor/three-r128/three.min.js 和 OrbitControls.js（three.js 官方 r128，MIT 许可，跟 Newbee 用的同一个版本）。
+   布局数字照 Newbee 的 Freezer Room 3D：整个冷库 43.5 × 19.2 米，A～G 七排货架 + Holding 暂放区。我们用 A、B、G 三排。
+   编号：排-层-位，1 层在地上；A～E 排 1 号在左边，从左往右数；G 排 1 号在右边（靠 A 排那头）；F 排沿左墙，1 号靠门口。
+   用法：const v = SMap3D.create(画布)（画布是放文字的那张 2D canvas，3D 画面放在它下面），
+         v.update({look, levelFilter, colFilter, selected, callout, extraDraw})；v.pickAt(x, y)；v.setView / focus / nudge。 */
 (function () {
 const BAY_W = 2.7, BAY_D = 1.1, LEVEL_H = 1.5, ROOM_L = 43.5, ROOM_W = 19.2;
 const AD_X = 27.0, AD_BACK_Z = 1.95, E_X = 2.5, G_X = 10.2;
@@ -42,193 +44,304 @@ const slots = [];
 for (const col of MY) { const r = RUNS[col];
   for (let lv = 1; lv <= r.lv; lv++) for (let p = 1; p <= r.n; p++) {
     const b = bay(r, p);
-    slots.push({ code: `${col}-${lv}-${p}`, col, lv, pos: p, x: b.x0 + 0.2, y: (lv - 1) * LEVEL_H + 0.06, z: b.z0 + 0.06,
+    slots.push({ code: `${col}-${lv}-${p}`, col, lv, pos: p, x: b.x0 + 0.2, y: (lv - 1) * LEVEL_H + 0.08, z: b.z0 + 0.06,
                  w: BAY_W - 0.4, h: LEVEL_H * 0.74, d: BAY_D - 0.12 });
   } }
 const byCode = Object.fromEntries(slots.map(s => [s.code, s]));
 
-// ===== 投影：x 往右，y 往上，z 离后墙（画的时候换成离门口多远，越大越远） =====
-let VIEW = { yaw: 0, pitch: 0.6 };
-const CEN = { x: ROOM_L / 2, y: 3, z: ROOM_W / 2 };
-function rawProject(x, y, zb) {
-  let z = (ROOM_W - zb) - (ROOM_W - CEN.z); x -= CEN.x; y -= CEN.y;
-  const c1 = Math.cos(VIEW.yaw), s1 = Math.sin(VIEW.yaw), x1 = x * c1 - z * s1, z1 = x * s1 + z * c1;
-  const cp = Math.cos(VIEW.pitch), sp = Math.sin(VIEW.pitch);
-  return [x1, -(y * cp + z1 * sp), z1 * cp - y * sp];
-}
-function fitPoints(opt) {
-  const pts = [], add = (b, h) => { for (const x of [b.x0, b.x1]) for (const z of [b.z0, b.z1]) for (const y of [0, h]) pts.push([x, y, z]); };
-  if (opt.colFilter && opt.colFilter !== 'ALL') {
-    const r = RUNS[opt.colFilter], b = runBox(r);
-    add({ x0: b.x0 - 1.2, x1: b.x1 + 1.2, z0: b.z0 - 1.6, z1: b.z1 + 1.0 }, r.lv * LEVEL_H + 0.8);
-  } else add({ x0: 0, x1: ROOM_L, z0: 0, z1: ROOM_W }, 4 * LEVEL_H);
-  return pts;
-}
-function makeProjector(W, H, opt) {
-  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const [x, y, z] of fitPoints(opt)) { const p = rawProject(x, y, z); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-  const m = 18, sc = Math.min((W - 2 * m) / (x1 - x0), (H - 2 * m) / (y1 - y0)) * (opt.zoom || 1);
-  const ox = W / 2 - (x0 + x1) / 2 * sc, oy = H / 2 - (y0 + y1) / 2 * sc;
-  return { sc, pr: (x, y, z) => { const p = rawProject(x, y, z); return [ox + p[0] * sc, oy + p[1] * sc, p[2]]; } };
-}
+// 视角：az = 左右转（0 = 正对门口那面往里看，正数 = 从右边看），el = 抬头低头（0 平视，1.57 从正上方）
+const VIEWS = { default: { az: -0.12, el: 0.62 }, front: { az: 0, el: 0.2 }, top: { az: 0, el: 1.45 }, side: { az: -1.2, el: 0.42 } };
 
-function toRgb(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
-function rgba(c, k = 1, a = 1) { const [r, g, b] = toRgb(c).map(v => Math.max(0, Math.min(255, Math.round(v * k)))); return `rgba(${r},${g},${b},${a})`; }
-const FACE_SHADE = [1.0, 0.86, 0.55, 1.15, 0.78, 0.78];   // 前、后、底、顶、左、右
-const FACES = [[0,1,2,3],[4,5,6,7],[0,1,5,4],[3,2,6,7],[0,3,7,4],[1,2,6,5]];
-const VERT = { 0: [[0,3],[1,2]], 1: [[4,7],[5,6]], 4: [[0,3],[4,7]], 5: [[1,2],[5,6]] };   // 竖着的面：两条竖边（画纸箱的缝）
-const mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-const area = pts => Math.abs(pts.reduce((a, p, k) => { const q = pts[(k + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+function create(overlay, opts) {
+  opts = opts || {};
+  const THREE = window.THREE, wrap = overlay.parentNode;
+  const octx = overlay.getContext('2d');
+  if (!THREE || !THREE.OrbitControls) {
+    octx.font = 'bold 15px "Microsoft YaHei",sans-serif'; octx.fillStyle = '#d62f4b';
+    octx.fillText('立体图的工具文件（three.js）没加载上，请刷新网页', 16, 30);
+    return null;
+  }
+  // 3D 画面放在文字层下面；文字层不挡鼠标
+  if (getComputedStyle(wrap).position === 'static') wrap.style.position = 'relative';
+  const gl = document.createElement('canvas');
+  gl.className = 'smap-gl';
+  gl.style.cssText = 'position:absolute;left:0;display:block;border-radius:10px;' +
+    'background:radial-gradient(ellipse at 50% 35%, #1b3d6e 0%, #0b2346 55%, #071a33 100%);';
+  wrap.insertBefore(gl, overlay);
+  overlay.style.position = 'relative'; overlay.style.zIndex = '1'; overlay.style.pointerEvents = 'none';
+  overlay.style.background = 'transparent';
 
-function pointIn(pts, x, y) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j];
-    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside; }
-  return inside;
-}
-// 点到哪一格：先找画出来的（看得见的）板，再找没画的空格子
-function hit(hits, x, y) {
-  for (const solid of [true, false])
-    for (let i = hits.length - 1; i >= 0; i--) if (hits[i].solid === solid && pointIn(hits[i].pts, x, y)) return hits[i].code;
-  return null;
-}
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, alpha: true });
+  renderer.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 1.6, 0.3, 400);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.62));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.58); sun.position.set(-14, 30, 26); scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.22); fill.position.set(22, 12, -12); scene.add(fill);
 
-/* 画一张图。opt：
-   yaw, pitch, zoom, levelFilter(0=全部), colFilter('ALL'/'A'/'B'/'G')
-   look(slot) → null（不画，只能点）或 {fill, alpha, edge, lw, label, carton}
-   selected（选中的货位）, callout（选中时上面的黄色牌子，两行字）, narrow（手机） */
-function render(ctx, W, H, opt) {
-  VIEW = { yaw: opt.yaw, pitch: opt.pitch };
-  const { sc, pr } = makeProjector(W, H, opt);
-  ctx.clearRect(0, 0, W, H);
-  const lvOK = lv => !opt.levelFilter || opt.levelFilter === lv;
-  const colOK = c => !opt.colFilter || opt.colFilter === 'ALL' || opt.colFilter === c;
-  const poly = pts => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); };
-  const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  const controls = new THREE.OrbitControls(camera, gl);
+  controls.enableDamping = true; controls.dampingFactor = 0.09;
+  controls.screenSpacePanning = true; controls.minDistance = 3; controls.maxDistance = 160;
+  controls.maxPolarAngle = Math.PI / 2 - 0.04;
+  controls.zoomSpeed = 0.9; controls.rotateSpeed = 0.75;
 
-  // 地面、墙、门口
-  ctx.fillStyle = FLOOR; poly([[0,0,0],[ROOM_L,0,0],[ROOM_L,0,ROOM_W],[0,0,ROOM_W]].map(p => pr(...p))); ctx.fill();
-  ctx.strokeStyle = rgba(PATH, 1, 0.75); ctx.lineWidth = 2.5;
-  seg(pr(0,0,0), pr(ROOM_L,0,0)); seg(pr(0,0,0), pr(0,0,ROOM_W)); seg(pr(ROOM_L,0,0), pr(ROOM_L,0,ROOM_W));
-  let fx = 0; for (const [a, b] of ENTRANCES) { seg(pr(fx,0,ROOM_W), pr(a,0,ROOM_W)); fx = b; } seg(pr(fx,0,ROOM_W), pr(ROOM_L,0,ROOM_W));
-  const chip = (p, t, bg, fg = '#fff', size = 11) => {
-    ctx.font = `bold ${size}px "Microsoft YaHei",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const w = ctx.measureText(t).width + 10, h = size + 7;
-    ctx.fillStyle = bg; ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(p[0] - w / 2, p[1] - h / 2, w, h, 4); else ctx.rect(p[0] - w / 2, p[1] - h / 2, w, h);
-    ctx.fill(); ctx.fillStyle = fg; ctx.fillText(t, p[0], p[1]);
-  };
-  // Holding 暂放区（别人的，只画地上的格子）
-  ctx.strokeStyle = rgba('#8fa3bf', 1, 0.6); ctx.lineWidth = 1;
+  const col3 = c => new THREE.Color(c);
+  const lineMat = (c, o) => new THREE.LineBasicMaterial({ color: col3(c), transparent: o < 1, opacity: o });
+  function segs(pairs, mat) {
+    const pos = []; for (const [a, b] of pairs) pos.push(...a, ...b);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const l = new THREE.LineSegments(g, mat); scene.add(l); return l;
+  }
+  const rect = (x0, z0, x1, z1, y) => [[[x0,y,z0],[x1,y,z0]],[[x1,y,z0],[x1,y,z1]],[[x1,y,z1],[x0,y,z1]],[[x0,y,z1],[x0,y,z0]]];
+
+  // 地面、墙、门口、暂放区
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_L, ROOM_W), new THREE.MeshLambertMaterial({ color: col3(FLOOR) }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(ROOM_L / 2, 0, ROOM_W / 2); scene.add(floor);
+  const wallPairs = [];
+  for (const y of [0.02, 0.3]) {
+    wallPairs.push([[0,y,0],[ROOM_L,y,0]], [[0,y,0],[0,y,ROOM_W]], [[ROOM_L,y,0],[ROOM_L,y,ROOM_W]]);
+    let fx = 0; for (const [a, b] of ENTRANCES) { wallPairs.push([[fx,y,ROOM_W],[a,y,ROOM_W]]); fx = b; }
+    wallPairs.push([[fx,y,ROOM_W],[ROOM_L,y,ROOM_W]]);
+  }
+  segs(wallPairs, lineMat(PATH, 0.8));
+  const holdPairs = [];
   for (const hb of HOLD_BLOCKS) for (let i = 0; i < hb.n; i++) {
     const x = hb.x + (i % hb.cols) * HOLD_GAP, z = hb.z + Math.floor(i / hb.cols) * HOLD_GAP;
-    poly([[x,0,z],[x+1.2,0,z],[x+1.2,0,z+1.2],[x,0,z+1.2]].map(p => pr(...p))); ctx.stroke();
+    holdPairs.push(...rect(x, z, x + 1.2, z + 1.2, 0.02));
   }
-  // 黄色安全线（每排货架地上一圈）
-  ctx.strokeStyle = rgba(SAFETY, 1, 0.85); ctx.lineWidth = 1.5;
-  for (const [k, r] of Object.entries(RUNS)) { const b = runBox(r), e = 0.25;
-    ctx.globalAlpha = colOK(k) || !MY.includes(opt.colFilter) ? 1 : 0.3;
-    poly([[b.x0-e,0,b.z0-e],[b.x1+e,0,b.z0-e],[b.x1+e,0,b.z1+e],[b.x0-e,0,b.z1+e]].map(p => pr(...p))); ctx.stroke(); }
-  ctx.globalAlpha = 1;
+  segs(holdPairs, lineMat('#8fa3bf', 0.6));
 
-  // 要画的东西：货架的立柱、横梁（线），和我们的板（箱子）。远的先画、近的后画
-  const items = [];
+  // 货架：黄色安全线、蓝色立柱、各排颜色的横梁（每排自己的材质，只看某一排时别的排变淡）
+  const runMats = {};
+  const upGeo = new THREE.BoxGeometry(1, 1, 1);
   for (const [k, r] of Object.entries(RUNS)) {
-    const mine = MY.includes(k), focus = colOK(k);
-    const a = !focus ? 0.18 : mine ? 0.95 : 0.55, top = r.lv * LEVEL_H;
-    for (let p = 1; p <= r.n; p++) {
-      const b = bay(r, p);
-      const edges = r.alongZ ? [[[b.x0, b.z0], [b.x0, b.z1]], [[b.x1, b.z0], [b.x1, b.z1]]] : [[[b.x0, b.z0], [b.x1, b.z0]], [[b.x0, b.z1], [b.x1, b.z1]]];
-      for (const [[ax, az], [bx, bz]] of edges) {
-        // 立柱：每个位的两头
-        for (const [ux, uz] of [[ax, az], [bx, bz]]) {
-          const p0 = pr(ux, 0, uz), p1 = pr(ux, top + 0.15, uz);
-          items.push({ depth: (p0[2] + p1[2]) / 2 - 0.01, draw: () => { ctx.strokeStyle = rgba(UPRIGHT, 1, a); ctx.lineWidth = 1.6; seg(p0, p1); } });
-        }
-        // 横梁：每层下面一根（1 层在地上不用），最上面再一根
-        for (let lv = 2; lv <= r.lv + 1; lv++) {
-          const y = (lv - 1) * LEVEL_H, p0 = pr(ax, y, az), p1 = pr(bx, y, bz);
-          items.push({ depth: (p0[2] + p1[2]) / 2 - 0.02, draw: () => { ctx.strokeStyle = rgba(AISLE_COL[k], 1.15, a); ctx.lineWidth = 2.2; seg(p0, p1); } });
-        }
+    const b = runBox(r), mine = MY.includes(k), top = r.lv * LEVEL_H;
+    const base = mine ? 1 : 0.6;
+    const m = runMats[k] = {
+      base,
+      safety: lineMat(SAFETY, 0.9),
+      up: new THREE.MeshLambertMaterial({ color: col3(UPRIGHT), transparent: true, opacity: base }),
+      beam: new THREE.MeshLambertMaterial({ color: col3(AISLE_COL[k]), transparent: true, opacity: base }),
+    };
+    segs(rect(b.x0 - 0.25, b.z0 - 0.25, b.x1 + 0.25, b.z1 + 0.25, 0.03), m.safety);
+    const along = r.alongZ ? 'z' : 'x', len = r.alongZ ? b.z1 - b.z0 : b.x1 - b.x0;
+    const cuts = []; for (let i = 0; i <= r.n; i++) cuts.push((r.alongZ ? b.z0 : b.x0) + i * BAY_W);
+    const sides = r.alongZ ? [b.x0, b.x1] : [b.z0, b.z1];
+    for (const sd of sides) {
+      for (const c of cuts) {             // 立柱
+        const u = new THREE.Mesh(upGeo, m.up); u.scale.set(0.09, top + 0.15, 0.09);
+        if (along === 'x') u.position.set(c, (top + 0.15) / 2, sd); else u.position.set(sd, (top + 0.15) / 2, c);
+        scene.add(u);
+      }
+      for (let lv = 2; lv <= r.lv + 1; lv++) {   // 横梁：每层下面一根（1 层在地上不用），最上面一根
+        const bm = new THREE.Mesh(upGeo, m.beam), y = (lv - 1) * LEVEL_H;
+        if (along === 'x') { bm.scale.set(len, 0.1, 0.07); bm.position.set((b.x0 + b.x1) / 2, y, sd); }
+        else { bm.scale.set(0.07, 0.1, len); bm.position.set(sd, y, (b.z0 + b.z1) / 2); }
+        scene.add(bm);
       }
     }
   }
-  const hits = [], labels = [];
+
+  // 我们的板：每格一个箱子（空格子也有，只是不画，点得到）
+  const cartonTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    x.fillStyle = '#d29a5f'; x.fillRect(0, 0, 128, 128);
+    x.strokeStyle = 'rgba(90,52,18,0.55)'; x.lineWidth = 3;
+    for (const y of [43, 86]) { x.beginPath(); x.moveTo(0, y); x.lineTo(128, y); x.stroke(); }
+    x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 128); x.stroke();
+    x.strokeStyle = 'rgba(90,52,18,0.8)'; x.lineWidth = 4; x.strokeRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+  })();
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1), edgeGeo = new THREE.EdgesGeometry(boxGeo);
+  const meshes = {};
   for (const s of slots) {
-    if (!lvOK(s.lv) || !colOK(s.col)) continue;
-    const P = [[s.x,s.y,s.z],[s.x+s.w,s.y,s.z],[s.x+s.w,s.y+s.h,s.z],[s.x,s.y+s.h,s.z],
-               [s.x,s.y,s.z+s.d],[s.x+s.w,s.y,s.z+s.d],[s.x+s.w,s.y+s.h,s.z+s.d],[s.x,s.y+s.h,s.z+s.d]].map(p => pr(...p));
-    const faces = FACES.map((f, i) => { const pts = f.map(j => P[j]); return { i, pts, depth: pts.reduce((a, p) => a + p[2], 0) / 4 }; })
-                       .sort((a, b) => b.depth - a.depth);
-    const L = opt.look(s), solid = !!(L && L.fill);
-    for (const f of faces) hits.push({ code: s.code, pts: f.pts, solid });
-    if (!solid) continue;
-    const depth = P.reduce((a, p) => a + p[2], 0) / 8;
-    items.push({ depth, draw: () => {
-      for (const f of faces) {
-        ctx.fillStyle = rgba(L.fill, FACE_SHADE[f.i], L.alpha == null ? 1 : L.alpha);
-        ctx.strokeStyle = L.edge || 'rgba(0,0,0,0.5)'; ctx.lineWidth = L.lw || 1;
-        poly(f.pts); ctx.fill(); ctx.stroke();
-        if (L.carton && VERT[f.i]) {          // 纸箱：横着两道缝、竖着一道缝，像一摞箱子
-          const [[a0, a1], [b0, b1]] = VERT[f.i].map(([u, v]) => [P[u], P[v]]);
-          ctx.strokeStyle = 'rgba(70,40,15,0.45)'; ctx.lineWidth = 0.8;
-          for (const t of [1/3, 2/3]) seg(mid(a0, a1, t), mid(b0, b1, t));
-          seg(mid(a0, b0, 0.5), mid(a1, b1, 0.5));
-        }
-      }
-    } });
-    if (L.label) {
-      const front = faces.slice(-3).reduce((b, f) => area(f.pts) > area(b.pts) ? f : b);
-      labels.push({ t: L.label, c: front.pts.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]) });
-    }
+    const plain = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true });
+    const carton = new THREE.MeshLambertMaterial({ color: 0xffffff, map: cartonTex, transparent: true });
+    const mesh = new THREE.Mesh(boxGeo, plain);
+    mesh.scale.set(s.w, s.h, s.d); mesh.position.set(s.x + s.w / 2, s.y + s.h / 2, s.z + s.d / 2);
+    const edge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0x000000, transparent: true }));
+    mesh.add(edge);
+    mesh.userData = { code: s.code, plain, carton, edge, solid: false, shown: true };
+    scene.add(mesh); meshes[s.code] = mesh;
   }
-  items.sort((a, b) => b.depth - a.depth).forEach(it => it.draw());
+  const meshList = Object.values(meshes);
 
-  // 编号最后写，不会被挡住。整个冷库都显示时格子太小，就不写，提示点 A / B / G 放大
-  const fs = Math.max(0, Math.min(15, sc * 0.5));
-  const overview = (!opt.colFilter || opt.colFilter === 'ALL') && !opt.levelFilter && (opt.zoom || 1) < 1.6;
-  const labelsHidden = labels.length > 0 && (fs < 9 || overview);
-  if (!labelsHidden) for (const { t, c } of labels) chip(c, t, 'rgba(7,26,51,0.86)', '#fff', Math.round(fs));
-  // 每排的字母牌、层号、位号
-  for (const [k, r] of Object.entries(RUNS)) {
-    const b = runBox(r), top = r.lv * LEVEL_H + 0.7, mine = MY.includes(k);
-    const at = r.alongZ ? pr(r.x, top, b.z1 + 0.3) : k === 'G' ? pr(b.x0 - 0.5, top, r.z) : pr(b.x1 + 0.5, top, r.z);
-    ctx.globalAlpha = colOK(k) ? 1 : 0.35;
-    chip(at, k, AISLE_COL[k], '#fff', mine ? 14 : 12);
-    ctx.globalAlpha = 1;
-    if (!mine || !colOK(k)) continue;
-    // 层号：在 1 号位那头（A、B 在左头，G 在右头）；整个冷库一起看时太挤，只在放大一排时写
-    const lx = k === 'G' ? b.x1 + 0.55 : b.x0 - 0.55;
-    if (!overview) for (let lv = 1; lv <= r.lv; lv++) if (lvOK(lv)) chip(pr(lx, (lv - 1) * LEVEL_H + LEVEL_H * 0.37, r.z), `${lv}层`, 'rgba(20,32,52,0.9)', '#fff', 10);
-    // 位号：地上，叉车取货那一边（整个冷库一起看时只写头尾）
-    const ps = overview || opt.narrow ? [1, r.n] : [...Array(r.n)].map((_, i) => i + 1);
-    for (const p of ps) { const bb = bay(r, p); chip(pr((bb.x0 + bb.x1) / 2, 0, r.z + r.face * (BAY_D / 2 + 0.6)), `${k}${p}`, AISLE_COL[k], '#fff', 10); }
+  // ===== 状态 =====
+  let st = { look: () => null, levelFilter: 0, colFilter: 'ALL' }, dirty = true, anim = null, labelState = { hidden: false };
+  const colOK = (c, f) => !f || f === 'ALL' || f === c;
+  function update(next) {
+    st = Object.assign(st, next || {});
+    for (const s of slots) {
+      const m = meshes[s.code], u = m.userData;
+      u.shown = (!st.levelFilter || st.levelFilter === s.lv) && colOK(s.col, st.colFilter);
+      const L = u.shown ? st.look(s) : null;
+      u.look = L; u.solid = !!(L && L.fill);
+      m.visible = u.shown && u.solid;
+      if (!u.solid) continue;
+      const a = L.alpha == null ? 1 : L.alpha;
+      const mat = L.carton ? u.carton : u.plain;
+      if (!L.carton) mat.color.set(L.fill);
+      mat.opacity = a; mat.depthWrite = a > 0.9;
+      m.material = mat;
+      u.edge.material.color.set(L.lw >= 3 ? '#000000' : L.carton ? CARTON_EDGE : new THREE.Color(L.fill).multiplyScalar(0.5));
+      u.edge.material.opacity = Math.min(1, a + 0.2);
+    }
+    for (const [k, m] of Object.entries(runMats)) {
+      const o = colOK(k, st.colFilter) ? m.base : 0.14;
+      m.up.opacity = o; m.beam.opacity = o; m.safety.opacity = colOK(k, st.colFilter) ? 0.9 : 0.25;
+    }
+    dirty = true;
   }
-  // 门口
-  for (const [a, b] of ENTRANCES) chip(pr((a + b) / 2, 0, ROOM_W + 0.6), '门口 Entrance', 'rgba(18,48,92,0.95)', '#cfe3ff', 10);
-  if (!opt.colFilter || opt.colFilter === 'ALL') chip(pr(15.5, 0, 6.8), '暂放区 Holding', 'rgba(105,117,134,0.9)', '#fff', 10);
-  if (labelsHidden && !opt.selected) {
-    ctx.font = 'bold 13px "Microsoft YaHei",sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillStyle = '#fde36a'; ctx.fillText('点上面「只看排」的 A / B / G（或放大），就能看到每一板的编号', 10, 10);
+
+  // ===== 镜头 =====
+  function frameFor(col) {
+    if (col && col !== 'ALL') {
+      const r = RUNS[col], b = runBox(r);
+      return { cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2, cy: r.lv * LEVEL_H / 2, sx: b.x1 - b.x0 + 2.5, sz: b.z1 - b.z0 + 3, sy: r.lv * LEVEL_H + 1 };
+    }
+    return { cx: ROOM_L / 2, cz: ROOM_W / 2, cy: 1.2, sx: ROOM_L + 1, sz: ROOM_W + 1, sy: 4 * LEVEL_H };
   }
-  // 选中的那一板：上面一个黄牌子
-  if (opt.selected && byCode[opt.selected] && opt.callout) {
-    const s = byCode[opt.selected], tp = pr(s.x + s.w / 2, s.y + s.h, s.z + s.d / 2), lines = opt.callout;
-    ctx.font = 'bold 16px "Microsoft YaHei",sans-serif';
-    const w1 = ctx.measureText(lines[0]).width; ctx.font = '14px "Microsoft YaHei",sans-serif';
-    const bw = Math.max(w1, ctx.measureText(lines[1] || '').width) + 24, bh = 52;
-    const bx = Math.max(6, Math.min(W - bw - 6, tp[0] - bw / 2)), by = Math.max(6, tp[1] - 64 - bh);
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; seg([bx + bw / 2, by + bh], tp);
-    ctx.beginPath(); ctx.arc(tp[0], tp[1], 5, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.fillStyle = C_SEL; ctx.fillRect(bx, by, bw, bh); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#1b1b1b';
-    ctx.font = 'bold 16px "Microsoft YaHei",sans-serif'; ctx.fillText(lines[0], bx + bw / 2, by + 16);
-    ctx.font = '14px "Microsoft YaHei",sans-serif'; ctx.fillText(lines[1] || '', bx + bw / 2, by + 37);
+  function cameraFor(view, col) {
+    const v = VIEWS[view] || VIEWS.default, f = frameFor(col);
+    const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+    // 看得见的宽、高（按视角大概算）：横着看宽度是 sx，竖着看是 sz 斜过来再加高度
+    const w = Math.abs(Math.cos(v.az)) * f.sx + Math.abs(Math.sin(v.az)) * f.sz;
+    const h = Math.sin(v.el) * (Math.abs(Math.cos(v.az)) * f.sz + Math.abs(Math.sin(v.az)) * f.sx) + Math.cos(v.el) * f.sy;
+    const dist = Math.max(w / 2 / Math.tan(hf / 2), h / 2 / Math.tan(vf / 2)) * 1.06 + Math.min(f.sz, f.sx) * 0.3;
+    const t = new THREE.Vector3(f.cx, f.cy, f.cz);
+    const p = new THREE.Vector3(f.cx + dist * Math.sin(v.az) * Math.cos(v.el), f.cy + dist * Math.sin(v.el), f.cz + dist * Math.cos(v.az) * Math.cos(v.el));
+    return { p, t };
   }
-  ctx.lineWidth = 1;
-  return { hits, labelsHidden, sc };
+  let curView = 'default';
+  function goTo(view, col, instant) {
+    curView = view || curView;
+    const { p, t } = cameraFor(curView, col);
+    if (instant) { camera.position.copy(p); controls.target.copy(t); controls.update(); anim = null; dirty = true; return; }
+    anim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: p, t1: t, start: performance.now(), dur: 520 };
+  }
+  const setView = (name, col) => goTo(name, col == null ? st.colFilter : col);
+  const focus = col => goTo(curView, col);
+  function nudge(k) {                    // 按钮：转一点、翻一点、放大缩小
+    const off = camera.position.clone().sub(controls.target), sph = new THREE.Spherical().setFromVector3(off);
+    if (k === 'left') sph.theta -= 0.26; if (k === 'right') sph.theta += 0.26;
+    if (k === 'up') sph.phi = Math.max(0.08, sph.phi - 0.15); if (k === 'down') sph.phi = Math.min(controls.maxPolarAngle, sph.phi + 0.15);
+    if (k === 'in') sph.radius = Math.max(controls.minDistance, sph.radius / 1.25); if (k === 'out') sph.radius = Math.min(controls.maxDistance, sph.radius * 1.25);
+    const p1 = new THREE.Vector3().setFromSpherical(sph).add(controls.target);
+    anim = { p0: camera.position.clone(), t0: controls.target.clone(), p1, t1: controls.target.clone(), start: performance.now(), dur: 260 };
+  }
+
+  // ===== 点到哪一格 =====
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function pickAt(cx, cy, solidOnly) {
+    const r = gl.getBoundingClientRect();
+    ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(meshList, false).filter(h => h.object.userData.shown);
+    const solid = hits.find(h => h.object.userData.solid);
+    if (solid) return solid.object.userData.code;
+    return solidOnly || !hits.length ? null : hits[0].object.userData.code;
+  }
+
+  // ===== 文字层（编号、字母牌、层号、位号、门口、选中的黄牌子） =====
+  let W = 0, H = 0;
+  const v3 = new THREE.Vector3();
+  function proj(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z < 1 && v3.z > -1]; }
+  function chip(p, t, bg, fg = '#fff', size = 11) {
+    if (!p[2]) return;
+    octx.font = `bold ${size}px "Microsoft YaHei",sans-serif`; octx.textAlign = 'center'; octx.textBaseline = 'middle';
+    const w = octx.measureText(t).width + 10, h = size + 7;
+    octx.fillStyle = bg; octx.beginPath();
+    if (octx.roundRect) octx.roundRect(p[0] - w / 2, p[1] - h / 2, w, h, 4); else octx.rect(p[0] - w / 2, p[1] - h / 2, w, h);
+    octx.fill(); octx.fillStyle = fg; octx.fillText(t, p[0], p[1]);
+  }
+  function visibleFromCamera(mesh) {     // 这一格前面没有别的板挡着，编号才写（不然后排的编号会写到前排的箱子上）
+    v3.copy(mesh.position).sub(camera.position);
+    const dist = v3.length(); ray.set(camera.position, v3.normalize());
+    const h = ray.intersectObjects(meshList, false).find(x => x.object.visible);
+    return !h || h.object === mesh || h.distance > dist;
+  }
+  function drawOverlay() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0); octx.clearRect(0, 0, W, H);
+    // 格子在屏幕上太小就不写编号（整个冷库一起看时），提示点 A / B / G 放大
+    const s0 = slots[0], a = proj(s0.x, s0.y, s0.z + s0.d), b = proj(s0.x + s0.w, s0.y, s0.z + s0.d);
+    const boxPx = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const fs = Math.max(9, Math.min(15, Math.round(boxPx * 0.2)));
+    const labels = meshList.filter(m => m.visible && m.userData.look && m.userData.look.label);
+    // 只看一排时一定写编号（手机上格子小也写）；整个冷库一起看、格子又小时才不写
+    labelState.hidden = labels.length > 0 && (!st.colFilter || st.colFilter === 'ALL') && boxPx < 46;
+    if (!labelState.hidden) for (const m of labels) {
+      if (!visibleFromCamera(m)) continue;
+      const s = byCode[m.userData.code];
+      chip(proj(s.x + s.w / 2, s.y + s.h / 2, s.z + (camera.position.z > m.position.z ? s.d : 0)), m.userData.look.label, 'rgba(7,26,51,0.86)', '#fff', fs);
+    }
+    const overview = labelState.hidden;
+    for (const [k, r] of Object.entries(RUNS)) {
+      const bx = runBox(r), top = r.lv * LEVEL_H + 0.7, mine = MY.includes(k), focusOK = colOK(k, st.colFilter);
+      const at = r.alongZ ? proj(r.x, top, bx.z1 + 0.3) : k === 'G' ? proj(bx.x0 - 0.5, top, r.z) : proj(bx.x1 + 0.5, top, r.z);
+      octx.globalAlpha = focusOK ? 1 : 0.35; chip(at, k, AISLE_COL[k], '#fff', mine ? 14 : 12); octx.globalAlpha = 1;
+      if (!mine || !focusOK) continue;
+      const lx = k === 'G' ? bx.x1 + 0.6 : bx.x0 - 0.6;     // 层号在 1 号位那头
+      if (!overview) for (let lv = 1; lv <= r.lv; lv++) if (!st.levelFilter || st.levelFilter === lv)
+        chip(proj(lx, (lv - 1) * LEVEL_H + LEVEL_H * 0.4, r.z), `${lv}层`, 'rgba(20,32,52,0.9)', '#fff', 10);
+      const ps = overview || opts.narrow ? [1, r.n] : [...Array(r.n)].map((_, i) => i + 1);
+      for (const p of ps) { const bb = bay(r, p); chip(proj((bb.x0 + bb.x1) / 2, 0.05, r.z + r.face * (BAY_D / 2 + 0.6)), `${k}${p}`, AISLE_COL[k], '#fff', 10); }
+    }
+    for (const [x0, x1] of ENTRANCES) chip(proj((x0 + x1) / 2, 0.05, ROOM_W + 0.7), '门口 Entrance', 'rgba(18,48,92,0.95)', '#cfe3ff', 10);
+    if (!st.colFilter || st.colFilter === 'ALL') chip(proj(15.5, 0.05, 6.8), '暂放区 Holding', 'rgba(105,117,134,0.9)', '#fff', 10);
+    if (overview && !st.selected) {
+      octx.font = 'bold 13px "Microsoft YaHei",sans-serif'; octx.textAlign = 'left'; octx.textBaseline = 'top';
+      octx.fillStyle = '#fde36a';
+      if (W < 560) { octx.fillText('点上面「只看排」的 A / B / G', 10, 10); octx.fillText('就能看到每一板的编号', 10, 28); }
+      else octx.fillText('点上面「只看排」的 A / B / G（或用滚轮放大），就能看到每一板的编号', 10, 10);
+    }
+    if (st.selected && byCode[st.selected] && st.callout && meshes[st.selected].userData.shown) {
+      const s = byCode[st.selected], tp = proj(s.x + s.w / 2, s.y + s.h, s.z + s.d / 2), lines = st.callout;
+      if (tp[2]) {
+        octx.font = 'bold 16px "Microsoft YaHei",sans-serif';
+        const w1 = octx.measureText(lines[0]).width; octx.font = '14px "Microsoft YaHei",sans-serif';
+        const bw = Math.max(w1, octx.measureText(lines[1] || '').width) + 24, bh = 52;
+        const bx = Math.max(6, Math.min(W - bw - 6, tp[0] - bw / 2)), by = Math.max(6, tp[1] - 64 - bh);
+        octx.strokeStyle = '#fff'; octx.lineWidth = 2.5; octx.beginPath(); octx.moveTo(bx + bw / 2, by + bh); octx.lineTo(tp[0], tp[1]); octx.stroke();
+        octx.beginPath(); octx.arc(tp[0], tp[1], 5, 0, Math.PI * 2); octx.fillStyle = '#fff'; octx.fill();
+        octx.fillStyle = C_SEL; octx.fillRect(bx, by, bw, bh); octx.strokeStyle = '#000'; octx.lineWidth = 2; octx.strokeRect(bx, by, bw, bh);
+        octx.textAlign = 'center'; octx.textBaseline = 'middle'; octx.fillStyle = '#1b1b1b';
+        octx.font = 'bold 16px "Microsoft YaHei",sans-serif'; octx.fillText(lines[0], bx + bw / 2, by + 16);
+        octx.font = '14px "Microsoft YaHei",sans-serif'; octx.fillText(lines[1] || '', bx + bw / 2, by + 37);
+      }
+    }
+    if (st.extraDraw) st.extraDraw(octx, W, H);
+  }
+
+  // ===== 大小、循环 =====
+  function resize() {
+    const w = overlay.clientWidth, h = overlay.clientHeight; if (!w || !h) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = w; H = h; overlay.width = w * dpr; overlay.height = h * dpr;
+    gl.style.top = overlay.offsetTop + 'px'; gl.style.width = w + 'px'; gl.style.height = h + 'px';
+    renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix(); dirty = true;
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(overlay); else window.addEventListener('resize', resize);
+  resize(); goTo('default', 'ALL', true);
+  controls.addEventListener('start', () => { anim = null; });
+  const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  (function loop() {
+    requestAnimationFrame(loop);
+    let changed = controls.update();
+    if (anim) {
+      const t = Math.min(1, (performance.now() - anim.start) / anim.dur), e = ease(t);
+      camera.position.lerpVectors(anim.p0, anim.p1, e); controls.target.lerpVectors(anim.t0, anim.t1, e);
+      camera.lookAt(controls.target); if (t >= 1) { anim = null; controls.update(); }
+      changed = true;
+    }
+    if (changed || dirty) { renderer.render(scene, camera); drawOverlay(); dirty = false; }
+  })();
+
+  return { dom: gl, controls, update, render: () => { dirty = true; }, setView, focus, nudge, pickAt, resize,
+           labelsHidden: () => labelState.hidden };
 }
 
-window.SMap3D = { RUNS, MY, AISLE_COL, slots, byCode, render, hit,
+window.SMap3D = { RUNS, MY, AISLE_COL, slots, byCode, create, VIEWS,
                   CARTON, CARTON_EDGE, C_IN, C_OUT, C_SEL, C_FREE, FLOOR };
 })();
