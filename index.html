@@ -47,7 +47,7 @@
   a.pal { color:#1a5fb4; font-weight:bold; text-decoration:underline; }
   .slotTag { display:inline-block; background:#1f2d3d; color:#fff; border-radius:4px; padding:0 6px; font-weight:bold; }
   .slotTag.freed { background:#ff1744; }
-  .slotTag.in { background:#8e44ad; }
+  .slotTag.in { background:#2e9e5b; }
   .slotTag.none { background:#e0b400; color:#222; }
   .bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; align-items:center; }
   .bar button { font:inherit; font-size:14px; padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:5px; cursor:pointer; }
@@ -81,7 +81,7 @@
  <div class="left">
   <div class="card" id="inCard" style="display:none">
     <h2 id="inTitle" style="color:#2e9e44">本次转入</h2>
-    <div class="hint" style="margin:0 0 6px">从别的仓转进 S 仓的板。点一行，右边的立体图会把那一板标红（今天进的板平时显示紫色）。</div>
+    <div class="hint" style="margin:0 0 6px">从别的仓转进 S 仓的板。点一行，右边的立体图会把那一板标红（今天进的板平时显示绿色）。</div>
     <table id="inTable"></table>
   </div>
   <div class="card" id="outCard" style="display:none">
@@ -139,12 +139,12 @@
 
 <script src="vendor/three-r128/three.min.js"></script>
 <script src="vendor/three-r128/OrbitControls.js"></script>
-<script src="smap3d.js?v=20261211d"></script>
+<script src="smap3d.js?v=20261211e"></script>
 <script>
 (function () {
 // ===== 货架几何和画法在 smap3d.js（跟 Newbee 一样的样子，和库存软件共用；库存软件上传时自动复制过来，2026-12-11） =====
 const M = window.SMap3D, slots = M.slots, byCode = M.byCode, COLORS = M.AISLE_COL;
-// 颜色学 Newbee（ted 2026-12-11）：我们的板＝牛皮纸箱色，空位不画；今天进＝紫，今天出＝红，点选＝黄
+// 颜色学 Newbee（ted 2026-12-11）：我们的板＝牛皮纸箱色，空位不画；今天进＝绿，今天出＝红，点选＝黄（ted 2026-12-11 紫改绿）；空位＝淡灰
 const C_USED = M.CARTON, C_OUT = M.C_OUT, C_SEL = M.C_SEL, C_IN = M.C_IN, C_FREE = M.C_FREE;
 
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -170,11 +170,11 @@ function draw() {
     if (code === selected && selVisible) return { fill:C_SEL, alpha:pulse, edge:'#000', lw:3 };
     if (selVisible) return rec ? { fill:'#8a96a8', alpha:0.2, edge:'rgba(255,255,255,0.15)', lw:1 } : null;
     const lab = labelMode === 'slot' ? code : rec ? (rec.ext || '待编号') : '';
-    if (rec && inSet.has(rec.pallet)) return { fill:C_IN, edge:'#2e0f40', lw:2, label:lab };
+    if (rec && inSet.has(rec.pallet)) return { fill:C_IN, edge:'#14532d', lw:2, label:lab };
     if (rec) return { fill:C_USED, edge:M.CARTON_EDGE, lw:1, carton:true, label:lab };
     if (fr) return { fill:C_OUT, alpha:0.8, edge:'#9b0020', lw:2, label:'今天出' };
     if (RES[code]) return { fill:M.C_RES, ghost:true, label: labelMode === 'slot' ? code : '预留' };   // 虚影：还没放板
-    if (showFree) return { fill:C_FREE, alpha:0.3, edge:'rgba(120,230,190,0.8)', lw:1, label: labelMode === 'slot' ? code : '' };
+    if (showFree) return { fill:C_FREE, alpha:0.3, edge:'rgba(210,218,228,0.8)', lw:1, label: labelMode === 'slot' ? code : '' };
     return null;   // 空位不画（跟 Newbee 一样），但点得到
   };
   let callout = null;

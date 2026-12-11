@@ -29,7 +29,7 @@ const MY = ['A', 'B', 'G'];
 const AISLE_COL = { A:'#3986d8', B:'#159a9a', C:'#8663c7', D:'#c66b2d', E:'#b65383', F:'#1686a5', G:'#555ead', H:'#697586' };
 const UPRIGHT = '#1685e8', SAFETY = '#f5c542', PATH = '#c0d8ee', FLOOR = '#0e2a52';
 const CARTON = '#c98b4b', CARTON_EDGE = '#6e4520';
-const C_IN = '#8e44ad', C_OUT = '#ff1744', C_SEL = '#fde36a', C_FREE = '#20a477';
+const C_IN = '#2e9e5b', C_OUT = '#ff1744', C_SEL = '#fde36a', C_FREE = '#b8c2cf';   // 今天进 = 绿、今天出 = 红（ted 2026-12-11）；空位（点「显示空位」才有）= 淡灰
 
 function bay(r, p) {                       // 第 p 个位的地面范围
   if (r.alongZ) { const z1 = r.z - (p - 1) * BAY_W; return { x0: r.x - BAY_D / 2, x1: r.x + BAY_D / 2, z0: z1 - BAY_W, z1 }; }
