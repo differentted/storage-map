@@ -153,6 +153,9 @@ function create(overlay, opts) {
     const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
   })();
   const boxGeo = new THREE.BoxGeometry(1, 1, 1), edgeGeo = new THREE.EdgesGeometry(boxGeo);
+  // 预留的格子（S 仓给我们留着、还没放板）：虚影——半透明、白色虚线框、慢慢一明一暗（ted 2026-12-11）
+  const ghostMat = new THREE.MeshBasicMaterial({ color: 0xdcecff, transparent: true, opacity: 0.16, depthWrite: false });
+  const ghostEdgeMat = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.07, gapSize: 0.05, transparent: true, opacity: 0.9 });
   const meshes = {};
   for (const s of slots) {
     const plain = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true });
@@ -161,7 +164,9 @@ function create(overlay, opts) {
     mesh.scale.set(s.w, s.h, s.d); mesh.position.set(s.x + s.w / 2, s.y + s.h / 2, s.z + s.d / 2);
     const edge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0x000000, transparent: true }));
     mesh.add(edge);
-    mesh.userData = { code: s.code, plain, carton, edge, solid: false, shown: true };
+    const dash = new THREE.LineSegments(edgeGeo.clone(), ghostEdgeMat);
+    dash.computeLineDistances(); dash.visible = false; mesh.add(dash);
+    mesh.userData = { code: s.code, plain, carton, edge, dash, solid: false, shown: true };
     scene.add(mesh); meshes[s.code] = mesh;
   }
   const meshList = Object.values(meshes);
@@ -177,7 +182,10 @@ function create(overlay, opts) {
       const L = u.shown ? st.look(s) : null;
       u.look = L; u.solid = !!(L && L.fill);
       m.visible = u.shown && u.solid;
+      u.ghost = !!(L && L.ghost);
+      u.dash.visible = u.ghost; u.edge.visible = !u.ghost;
       if (!u.solid) continue;
+      if (u.ghost) { m.material = ghostMat; continue; }
       const a = L.alpha == null ? 1 : L.alpha;
       const mat = L.carton ? u.carton : u.plain;
       if (!L.carton) mat.color.set(L.fill);
@@ -335,6 +343,10 @@ function create(overlay, opts) {
       camera.lookAt(controls.target); if (t >= 1) { anim = null; controls.update(); }
       changed = true;
     }
+    if (meshList.some(m => m.visible && m.userData.ghost)) {   // 虚影慢慢一明一暗
+      const k = 0.5 + 0.5 * Math.sin(performance.now() / 650);
+      ghostMat.opacity = 0.14 + 0.24 * k; ghostEdgeMat.opacity = 0.55 + 0.45 * k; changed = true;
+    }
     if (changed || dirty) { renderer.render(scene, camera); drawOverlay(); dirty = false; }
   })();
 
@@ -343,5 +355,5 @@ function create(overlay, opts) {
 }
 
 window.SMap3D = { RUNS, MY, AISLE_COL, slots, byCode, create, VIEWS,
-                  CARTON, CARTON_EDGE, C_IN, C_OUT, C_SEL, C_FREE, FLOOR };
+                  CARTON, CARTON_EDGE, C_IN, C_OUT, C_SEL, C_FREE, FLOOR, C_RES: '#dcecff' };
 })();
