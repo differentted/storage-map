@@ -102,7 +102,7 @@
     <div class="bar">
       视角：<button data-view="default" class="on">斜看</button><button data-view="front">正面</button><button data-view="top">俯视</button>
       <span style="width:8px"></span>
-      格子显示：<button data-label="ps" class="on">S仓编号</button><button data-label="slot">货位</button>
+      格子显示：<button data-label="pal" class="on">托盘号</button><button data-label="slot">货位</button>
       <span style="width:8px"></span><button id="btnFree">显示空位</button>
     </div>
     <div class="bar">
@@ -111,7 +111,7 @@
       只看排：<button data-col="ALL" class="on">整个冷库</button><button data-col="A">A</button><button data-col="B">B</button><button data-col="G">G</button>
     </div>
     <div class="bar find">
-      <b>找：</b><input id="findBox" placeholder="PS-030、30、No12#45、A-4-1">
+      <b>找：</b><input id="findBox" placeholder="No12#45、12#45、A-4-1">
       <button id="findBtn" class="on" style="background:#1f2d3d;color:#fff">找</button>
       <span id="findMsg" style="font-size:13px"></span>
     </div>
@@ -134,7 +134,7 @@
     <h2>货架平面表（最上面是 4 层）</h2>
     <div class="grids" id="grids"></div>
   </div>
-  <div class="hint" style="text-align:center">跟 Newbee 的仓位图一样画整个冷库（站在门口这边看）。编号规则：排-层-位，1 层在地上。A 排最前面靠门口那面墙、B 排在 A 排后面，都是从左往右 1～6；G 排在左前方，从右往左 1～4（1 号靠 A 排那头）。图上只写 S 仓编号，点一板能看到原来是我们哪个托盘。箱数以我们的记录为准。</div>
+  <div class="hint" style="text-align:center">跟 Newbee 的仓位图一样画整个冷库（站在门口这边看）。编号规则：排-层-位，1 层在地上。A 排最前面靠门口那面墙、B 排在 A 排后面，都是从左往右 1～6；G 排在左前方，从右往左 1～4（1 号靠 A 排那头）。图上写我们的托盘号（PS 编号是 Newbee 自己的，不管它）。箱数以我们的记录为准。</div>
 </div>
 
 <script src="vendor/three-r128/three.min.js"></script>
@@ -154,7 +154,7 @@ const origin = p => (p.pallet || '').replace(/^S-/, '');   // 原来我们的托
 
 let D = null, bySlot = {}, freed = {}, inSet = new Set(), RES = {};   // RES：S 仓给我们预留、还没放板的格子（画虚影）
 const NARROW = window.innerWidth <= 600;
-let labelMode = 'ps', levelFilter = 0, colFilter = 'ALL', selected = null, showFree = false;
+let labelMode = 'pal', levelFilter = 0, colFilter = 'ALL', selected = null, showFree = false;
 // 立体图用 three.js（跟 Newbee 一样：拖 = 转，松手慢慢停；滚轮 / 两指 = 放大；右键 / 两指拖 = 平移）
 const cv = document.getElementById('cv');
 const view = M.create(cv, { narrow: NARROW });
@@ -169,7 +169,7 @@ function draw() {
     const code = s.code, rec = bySlot[code], fr = freed[code];
     if (code === selected && selVisible) return { fill:C_SEL, alpha:pulse, edge:'#000', lw:3 };
     if (selVisible) return rec ? { fill:'#8a96a8', alpha:0.2, edge:'rgba(255,255,255,0.15)', lw:1 } : null;
-    const lab = labelMode === 'slot' ? code : rec ? (rec.ext || '待编号') : '';
+    const lab = labelMode === 'slot' ? code : rec ? origin(rec) : '';   // 2026-12-17 Ted：写我们的托盘号，不写 PS
     if (rec && inSet.has(rec.pallet)) return { fill:C_IN, edge:'#14532d', lw:2, label:lab };
     if (rec) return { fill:C_USED, edge:M.CARTON_EDGE, lw:1, carton:true, label:lab };
     if (fr) return { fill:C_OUT, alpha:0.8, edge:'#9b0020', lw:2, label:'今天出' };
@@ -180,8 +180,8 @@ function draw() {
   let callout = null;
   if (selVisible) {
     const rec = bySlot[selected], fr = freed[selected];
-    callout = rec ? [`${rec.ext || '（还没有 S 仓编号）'} · ${selected}`, `${mainName(rec)}${rec.contents.length > 1 ? '（混板）' : ''} ${rec.boxes} 箱 · 原托盘 ${origin(rec)}`]
-            : fr ? [`${selected} · 这次出库，已空`, `${fr.ext || ''} 原托盘 ${origin(fr)}`]
+    callout = rec ? [`${origin(rec)} · ${selected}`, `${mainName(rec)}${rec.contents.length > 1 ? '（混板）' : ''} ${rec.boxes} 箱`]
+            : fr ? [`${selected} · 这次出库，已空`, `托盘 ${origin(fr)}`]
             : RES[selected] ? [`${selected} · 预留（还没放板）`, `S 仓给我们留着 ${RES[selected].ref || ''}`] : [selected, '空位'];
   }
   view.update({ levelFilter, colFilter, look, selected: selVisible ? selected : null, callout });
@@ -234,10 +234,10 @@ function select(code, scroll) {
   const info = document.getElementById('info');
   const rec = code && bySlot[code], fr = code && freed[code];
   if (rec) { info.style.display = 'block';
-    info.innerHTML = `<b style="font-size:18px;color:#b8860b">${code}</b>　<b style="font-size:18px">${esc(rec.ext || '（还没有 S 仓编号）')}</b>　原来是我们的托盘 <b>${esc(origin(rec))}</b><br>` +
+    info.innerHTML = `<b style="font-size:18px;color:#b8860b">${code}</b>　托盘 <b style="font-size:18px">${esc(origin(rec))}</b><br>` +
       rec.contents.map(c => `${esc(c.name)}　<b>${c.boxes}</b> 箱`).join('<br>') + (rec.contents.length > 1 ? `<br>合计 <b>${rec.boxes}</b> 箱（混板）` : '');
   } else if (fr) { info.style.display = 'block';
-    info.innerHTML = `<b style="font-size:18px;color:#ff1744">${code}</b>　这次出库已经空出来：${esc(fr.ext || '')}（原托盘 ${esc(origin(fr))}）`;
+    info.innerHTML = `<b style="font-size:18px;color:#ff1744">${code}</b>　这次出库已经空出来（托盘 ${esc(origin(fr))}）`;
   } else if (code && RES[code]) { info.style.display = 'block';
     info.innerHTML = `<b style="font-size:18px;color:#3b6ea5">${code}</b>　<b>预留，还没放板</b>：S 仓给我们留着 ${esc(RES[code].ref || '')}${RES[code].from ? '（' + fmtDate(RES[code].from) + ' 起）' : ''}`;
   } else if (code) { info.style.display = 'block'; info.innerHTML = `<b style="font-size:18px">${code}</b>　空位`; }
@@ -274,7 +274,7 @@ function slotTag(slot, mode) {
 function rowsTable(list, freedMode) {
   // list: [{pallet, ext, slot, contents:[{name, boxes}]}]，一个产品一行（跟邮件一样，混板一板几行）
   const fromCol = freedMode === 'in';
-  let html = `<tr><th>托盘号</th>${fromCol ? '<th>从哪来</th>' : ''}<th>产品</th><th class="num">箱数</th><th>S仓编号</th><th>货位</th></tr>`, n = 0, boxes = 0;
+  let html = `<tr><th>托盘号</th>${fromCol ? '<th>从哪来</th>' : ''}<th>产品</th><th class="num">箱数</th><th>货位</th></tr>`, n = 0, boxes = 0;
   const pals = new Set();
   for (const p of list) {
     pals.add(p.pallet);
@@ -282,10 +282,10 @@ function rowsTable(list, freedMode) {
       n++; boxes += c.boxes;
       html += `<tr class="row" data-slot="${esc(p.slot || '')}" onclick="${p.slot ? `smapSelect('${p.slot}')` : ''}">
         <td><a class="pal" href="javascript:void 0">${esc(p.pallet)}</a></td>${fromCol ? `<td>${esc(p.from || '')}</td>` : ''}<td class="prod">${esc(c.name)}</td><td class="num">${c.boxes}箱</td>
-        <td><b>${esc(p.ext || '—')}</b></td><td>${slotTag(p.slot, freedMode)}</td></tr>`;
+        <td>${slotTag(p.slot, freedMode)}</td></tr>`;
     }
   }
-  html += `<tr class="total"><td>合计 ${pals.size} 板</td>${fromCol ? '<td></td>' : ''}<td>${n} 行</td><td class="num">${boxes}箱</td><td></td><td></td></tr>`;
+  html += `<tr class="total"><td>合计 ${pals.size} 板</td>${fromCol ? '<td></td>' : ''}<td>${n} 行</td><td class="num">${boxes}箱</td><td></td></tr>`;
   return html;
 }
 const rowState = (used, n) => used >= n ? `满（${used} 板）` : used === 0 ? `全空（${n} 位）` : `${used} 板，空 ${n - used} 位`;
@@ -300,7 +300,7 @@ function buildGrids() {
         const ri = r && inSet.has(r.pallet);
         const rv = !r && !f && RES[code];
         const st = r ? `background:${ri ? C_IN : C_USED};color:#fff` : f ? `background:${C_OUT};color:#fff` : rv ? 'border:2px dashed #7d8fa6;color:#6b7c93;font-style:italic;background:#f4f8fd' : 'color:#aaa';
-        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${r ? `${ri ? '<div style="font-size:11px">今天进</div>' : ''}<b>${esc(r.ext || '—')}</b>` : f ? '<b>今天出</b>' : rv ? '预留' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
+        return `<td class="slot" data-code="${code}" style="${st}" onclick="smapSelect('${code}')"><div style="font-size:10px">${code}</div>${r ? `${ri ? '<div style="font-size:11px">今天进</div>' : ''}<b>${esc(origin(r))}</b>` : f ? '<b>今天出</b>' : rv ? '预留' : '空'}</td>`; }).join('')}<td>${rowState(n, d.n)}</td></tr>`;
       used += n; }
     return h + `<tr class="total"><td>合计</td><td colspan="${d.n}">${4*d.n} 个位：有货 ${used}，空 ${4*d.n-used}</td><td>${rowState(used, 4*d.n)}</td></tr></table></div>`;
   }).join('');
@@ -336,7 +336,7 @@ function setData(d) {
     const byPal = {}; for (const o of d.out) { (byPal[o.pallet] = byPal[o.pallet] || { pallet:o.pallet, ext:o.ext, slot:o.slot, contents:[] }).contents.push({ name:o.name, boxes:o.boxes }); }
     document.getElementById('outTable').innerHTML = rowsTable(Object.values(byPal), true);
   } else outCard.style.display = 'none';
-  const all = Object.entries(bySlot).map(([slot, p]) => ({ ...p, slot })).sort((a,b) => (a.ext || 'Z').localeCompare(b.ext || 'Z'));
+  const all = Object.entries(bySlot).map(([slot, p]) => ({ ...p, slot })).sort((a,b) => a.slot.localeCompare(b.slot));
   document.getElementById('allTitle').textContent = `S 仓全部托盘（${Object.keys(bySlot).length + (d.unplaced || []).length} 板）`;
   document.getElementById('allTable').innerHTML = rowsTable(all.concat((d.unplaced || []).map(p => ({ ...p, slot: null }))), false);
   findIndex = {};
