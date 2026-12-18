@@ -9,7 +9,7 @@
   main { padding:10px 12px; }
   .hint { color:#666; }
 </style>
-<script src="data.js?t=20261218235525"></script>
+<script src="data.js?t=20261219021256"></script>
 <script src="pinyin.js"></script>
 </head>
 <body>
@@ -42,6 +42,10 @@
   #cmap .msg { margin-top:4px; font-weight:bold; }
   #cmap .msg.ok { color:#1d6b35; } #cmap .msg.err { color:#c0392b; }
   #cmap .pending button { font:inherit; font-size:12px; margin-left:6px; color:#1f2d3d; background:#fff; border:1px solid #886; border-radius:4px; cursor:pointer; }
+  #cmap .confirm { background:#fff; border:3px solid #d35400; padding:8px 10px; border-radius:8px; margin-top:6px; font-size:15px; font-weight:bold; color:#7a2e00; }
+  #cmap .confirm button { font:inherit; font-size:15px; padding:5px 14px; margin-left:8px; border-radius:6px; cursor:pointer; }
+  #cmap .confirm #okMv { background:#1d8a3e; color:#fff; border:1px solid #146b2f; }
+  #cmap .confirm #noMv { background:#fff; color:#1f2d3d; border:1px solid #888; }
   #cmap .pending { background:#ffe08a; border:2px dashed #b88a00; padding:6px 8px; border-radius:6px; margin-top:6px; font-weight:bold; }
   #cmap .ctl { position:absolute; right:10px; bottom:10px; z-index:3; display:grid; grid-template-columns:repeat(3, 34px); gap:3px; background:rgba(255,255,255,.92); border-radius:8px; padding:4px; }
   #cmap .ctl button { height:30px; font:inherit; font-size:14px; font-weight:bold; border:1px solid #9aa3ad; background:#fff; border-radius:5px; cursor:pointer; padding:0; color:#1f2d3d; }
@@ -86,6 +90,7 @@
       <div class="bar">
         <button class="room on" data-room="大">大冻库</button>
         <button class="room" data-room="小">小冻库</button>
+        <button class="room" data-room="both" title="列表列两个库加起来的总数；点产品，图会自己跳到它在的那个冻库">两个库一起</button>
         <span style="width:8px"></span>
         视角：<button data-view="default" class="on">斜看</button><button data-view="front">正面</button>
         <button data-view="top">俯视</button><button data-view="side">侧面</button>
@@ -93,14 +98,15 @@
         <span style="width:8px"></span>
         <span class="editonly">看哪天的出入：<input type="date" id="day" value=""><button id="today">今天</button></span>
         <span style="flex:1"></span>
-        <span class="hint">更新时间：18/12 23:55</span>
+        <span class="hint">更新时间：19/12 02:12</span>
         <button id="btnSite" class="editonly" title="把现在的 C 仓库存和位置传到网上，JACK 用微信点链接就能看（只能看、不能改）">📤 给 JACK 的网页</button>
         <button id="btnEdit" class="editonly">✋ 调整摆放</button>
       </div>
       <div class="editbar">
-        <b>调整摆放中</b>（看的是俯视图）：<b>按住一个位置拖到别处</b>，放手就挪好；挪几箱：先点一个位置，在右边填箱数点「挪 →」，再点目标。
+        <b>调整摆放中</b>（看的是俯视图）：<b>按住一个位置拖到别处</b>，放手后点「✓ 确认挪」才保存；挪几箱：先点一个位置，在右边填箱数点「挪 →」，再点目标。
         <button id="btnRot">转 90°（选中的）</button><button id="btnUndo">↶ 撤销上一步</button><button id="btnEditOff">退出调整</button>
         <div id="pending"></div>
+        <div id="confirmBar"></div>
         <div id="msg" class="msg"></div>
       </div>
       <div class="legend bar">
@@ -127,7 +133,6 @@
       <input id="q" placeholder="找产品 / 位置：打字或拼音首字母（ccf = 陈村粉）" autocomplete="off">
       <div id="focusBar"></div>
       <div id="infoBox"></div>
-      <div class="scope">列表：<button data-scope="one" class="on" id="scopeOne">只看大冻库</button><button data-scope="both">两个库一起</button></div>
       <div class="tabs">
         <button data-tab="prod" class="on">产品</button><button data-tab="loc">位置</button><button data-tab="log" class="editonly">挪动记录</button>
       </div>
@@ -195,18 +200,19 @@
       }
       h += `<tr class="total"><td>合计 ${list.length} 种${q ? '（搜到的）' : ''}</td><td class="n">${fmt(tb)}</td><td class="n">${fmt(th)}</td><td class="n">${fmt(tb - th)}</td></tr></table>`;
       const elsewhere = all.length - list.length;
-      if (q && elsewhere > 0) h += `<div class="hint" style="padding:6px">${ROOMS[other]}还有 ${elsewhere} 种搜到的，点上面「两个库一起」看</div>`;
+      if (q && elsewhere > 0) h += `<div class="hint" style="padding:6px">${ROOMS[other]}还有 ${elsewhere} 种搜到的，点上面「两个库一起」或「${ROOMS[other]}」看</div>`;
       $('#list').innerHTML = h;
-    } else if (tab === 'prod') {
+    } else if (tab === 'prod') {   // 两个库一起：每样产品两个库加起来的总数（Ted 2026-12-18）
       const list = products().filter(p => match(p.full, q) || match(p.n, q));
-      let h = '<table><tr><th>产品</th><th class="n">大冻库</th><th class="n">小冻库</th><th class="n">预扣</th><th class="n">可卖</th></tr>';
-      const T = { 大: 0, 小: 0, hd: 0, all: 0 };
+      let h = '<table><tr><th>产品（两个库一起）</th><th class="n">总箱数</th><th class="n">预扣</th><th class="n">可卖</th></tr>';
+      const T = { hd: 0, all: 0 };
       for (const p of list) {
-        const all = p.大 + p.小 + p.无; T.大 += p.大; T.小 += p.小; T.hd += p.hd; T.all += all;
-        h += `<tr data-p="${p.pid}" class="${p.pid === focusPid ? 'sel' : ''}"><td>${esc(p.n)}${p.ex.length ? `<div class="hint">${esc(p.ex.map(e => e.t).join('、'))}</div>` : ''}${p.无 ? `<div class="hint">没放位置 ${fmt(p.无)} 箱</div>` : ''}</td>` +
-             `<td class="n">${p.大 ? fmt(p.大) : ''}</td><td class="n">${p.小 ? fmt(p.小) : ''}</td><td class="n hold">${p.hd ? fmt(p.hd) : ''}</td><td class="n"><b>${fmt(all - p.hd)}</b></td></tr>`;
+        const all = p.大 + p.小 + p.无; T.hd += p.hd; T.all += all;
+        const where = [p.大 ? `大冻库 ${fmt(p.大)}` : '', p.小 ? `小冻库 ${fmt(p.小)}` : '', p.无 ? `没放位置 ${fmt(p.无)}` : ''].filter(Boolean).join(' · ');
+        h += `<tr data-p="${p.pid}" class="${p.pid === focusPid ? 'sel' : ''}"><td>${esc(p.n)}<div class="hint">${esc(where)}${p.ex.length ? ' ' + esc(p.ex.map(e => e.t).join('、')) : ''}</div></td>` +
+             `<td class="n">${fmt(all)}</td><td class="n hold">${p.hd ? fmt(p.hd) : ''}</td><td class="n"><b>${fmt(all - p.hd)}</b></td></tr>`;
       }
-      h += `<tr class="total"><td>合计 ${list.length} 种${q ? '（搜到的）' : ''}</td><td class="n">${fmt(T.大)}</td><td class="n">${fmt(T.小)}</td><td class="n">${fmt(T.hd)}</td><td class="n">${fmt(T.all - T.hd)}</td></tr></table>`;
+      h += `<tr class="total"><td>合计 ${list.length} 种${q ? '（搜到的）' : ''}</td><td class="n">${fmt(T.all)}</td><td class="n">${fmt(T.hd)}</td><td class="n">${fmt(T.all - T.hd)}</td></tr></table>`;
       $('#list').innerHTML = h;
     } else if (tab === 'loc') {
       const mine = rows.filter(r => (both ? !!r.room : r.room === room) && (match(r.batch, q) || r.items.some(i => match(i.name, q) || match(i.short, q)) || (r.extras || []).some(e => match(e.name, q))));
@@ -275,8 +281,7 @@
     showInfo();
   }
   function setRoom(r, keepFocus) {
-    room = r; $$('.room').forEach(x => x.classList.toggle('on', x.dataset.room === r)); sel = null;
-    $('#scopeOne').textContent = '只看' + ROOMS[r];
+    room = r; $$('.room').forEach(x => x.classList.toggle('on', both ? x.dataset.room === 'both' : x.dataset.room === r)); sel = null;
     if (!keepFocus) focusPid = focusPid;   // 找的产品留着，换冻库也亮
     draw();
   }
@@ -288,6 +293,7 @@
       .then(r => r.json()).then(d => { say(d.msg, d.ok); return load().then(() => d); });
   }
   function setEditing(on) {
+    if (ask) closeAsk(true);
     editing = on; pending = null; $('#pending').innerHTML = '';
     $('#cmap').classList.toggle('editing', on); $('#btnEdit').classList.toggle('on', on);
     if (v) v.setEdit(on);
@@ -295,12 +301,21 @@
     if (!on && v) v.setView('default');
     showInfo(); say('');
   }
+  let ask = null;   // 等确认的挪动：{action, body, text}
+  function askConfirm(action, body, text) {
+    ask = { action, body, text };
+    $('#confirmBar').innerHTML = `<div class="confirm">${text}<button id="okMv">✓ 确认挪</button><button id="noMv">✗ 不挪，放回去</button></div>`;
+  }
+  function closeAsk(reload) { ask = null; $('#confirmBar').innerHTML = ''; if (reload) load(); }
   function showPending() {
     $('#pending').innerHTML = pending ? `<div class="pending">要挪：${esc(pending.name)} ${pending.boxes} 箱（从 ${esc(pending.src)}）→ 现在<b>点目标</b>：点图上另一个位置（放一起，变混放），或点地上空的地方（开新位置）；要挪去另一个冻库，先点上面「大冻库 / 小冻库」再点。<button id="cancelMv">不挪了</button></div>` : '';
   }
 
   // ---- 事件 ----
-  $$('.room').forEach(b => b.onclick = () => setRoom(b.dataset.room, true));
+  $$('.room').forEach(b => b.onclick = () => {
+    if (b.dataset.room === 'both') { both = true; $$('.room').forEach(x => x.classList.toggle('on', x === b)); return renderList(); }
+    both = false; setRoom(b.dataset.room, true);
+  });
   $$('[data-view]').forEach(b => b.onclick = () => { if (editing && b.dataset.view !== 'top') return say('调整摆放时只用俯视（拖得准）；先点「退出调整」再换视角'); $$('[data-view]').forEach(x => x.classList.toggle('on', x === b)); v && v.setView(b.dataset.view); });
   $$('[data-rot]').forEach(b => b.onclick = () => v && v.nudge(b.dataset.rot));
   $('#btnLabels').onclick = e => { labels = !labels; e.target.classList.toggle('on', labels); draw(); };
@@ -311,11 +326,11 @@
     const q = $('#q').value.trim();
     if (tab === 'prod' && q) { const hits = products().filter(p => match(p.full, q) || match(p.n, q)); if (hits.length === 1) focusProduct(hits[0].pid, true); }
   };
-  $$('.scope button').forEach(b => b.onclick = () => { both = b.dataset.scope === 'both'; $$('.scope button').forEach(x => x.classList.toggle('on', x === b)); renderList(); });
   $$('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); renderList(); });
   $('#list').onclick = e => {
     const tp = e.target.closest('tr[data-p]'); if (tp) { const pid = +tp.dataset.p; return pid === focusPid ? clearFocus() : focusProduct(pid, true); }
-    const tb = e.target.closest('tr[data-b]'); if (tb) choose(tb.dataset.b, true);
+    const tb = e.target.closest('tr[data-b]');
+    if (tb) { const r = rows.find(x => x.batch === tb.dataset.b); if (r && r.room && r.room !== room) setRoom(r.room, true); choose(tb.dataset.b, true); }
   };
   $('#focusBar').onclick = e => {
     if (e.target.id === 'clearFocus') return clearFocus();
@@ -327,6 +342,10 @@
     const n = +($(`#infoBox input[data-n="${pid}"]`).value || 0);
     if (!it || !(n >= 1) || n > it.boxes) return say(`箱数要在 1 到 ${it ? it.boxes : 0} 之间`);
     pending = { src: sel, product_id: +pid, boxes: n, name: it.short }; showPending(); say('');
+  };
+  $('#confirmBar').onclick = e => {
+    if (e.target.id === 'okMv' && ask) { const a = ask; closeAsk(false); post(a.action, a.body); }
+    if (e.target.id === 'noMv') { closeAsk(true); say('没挪，放回原来的地方了', true); }
   };
   $('#pending').onclick = e => { if (e.target.id === 'cancelMv') { pending = null; showPending(); } };
   $('#btnSite').onclick = e => {   // 给 JACK 的只读网页：马上更新，再把链接复制好
@@ -341,26 +360,26 @@
   $('#btnEdit').onclick = () => setEditing(!editing);
   $('#btnEditOff').onclick = () => setEditing(false);
   $('#btnUndo').onclick = () => post('undo', {});
-  $('#btnRot').onclick = () => sel ? post('rotate', { batch: sel }) : say('先点一个位置');
+  $('#btnRot').onclick = () => { if (ask) return say('先确认或取消上一步'); sel ? askConfirm('rotate', { batch: sel }, `把 <b>${esc(sel)}</b> 转 90°？`) : say('先点一个位置'); };
 
   if (v) {
     let down = null;
     v.gl.addEventListener('pointerdown', e => {   // 抢在转动之前：调整摆放时按住位置就是拖
       down = [e.clientX, e.clientY];
-      if (editing && !pending && e.button === 0) { const b = v.dragStart(e.clientX, e.clientY); if (b) { choose(b, false); e.stopImmediatePropagation(); e.preventDefault(); } }
+      if (editing && !pending && !ask && e.button === 0) { const b = v.dragStart(e.clientX, e.clientY); if (b) { choose(b, false); e.stopImmediatePropagation(); e.preventDefault(); } }
     }, true);
     window.addEventListener('pointermove', e => { if (v.dragging) v.dragMove(e.clientX, e.clientY); });
     let hv = 0;   // 鼠标指着哪个位置就写它的名字（不按着键的时候）
     v.gl.addEventListener('pointermove', e => { if (e.buttons || v.dragging || hv) return; hv = requestAnimationFrame(() => { hv = 0; v.hover(v.pickAt(e.clientX, e.clientY)); }); });
     v.gl.addEventListener('pointerleave', () => v.hover(null));
-    window.addEventListener('pointerup', e => { if (v.dragging) { v.dragMove(e.clientX, e.clientY); const r = v.dragEnd(); if (r) post('move-pos', r); e.stopImmediatePropagation(); } }, true);
+    window.addEventListener('pointerup', e => { if (v.dragging) { v.dragMove(e.clientX, e.clientY); const r = v.dragEnd(); if (r) askConfirm('move-pos', r, `把 <b>${esc(r.batch)}</b> 挪到这里？`); e.stopImmediatePropagation(); } }, true);
     v.gl.addEventListener('pointerup', e => {
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const b = v.pickAt(e.clientX, e.clientY);
       if (pending) {   // 挪几箱：点目标
-        if (b && b !== pending.src) { const p = pending; pending = null; showPending(); return post('move-boxes', { src: p.src, product_id: p.product_id, boxes: p.boxes, dst: b }); }
+        if (b && b !== pending.src) { const p = pending; pending = null; showPending(); return askConfirm('move-boxes', { src: p.src, product_id: p.product_id, boxes: p.boxes, dst: b }, `把 <b>${esc(p.name)} ${p.boxes} 箱</b> 从 ${esc(p.src)} 挪到 <b>${esc(b)}</b>（跟那里的货放一起）？`); }
         if (!b) { const g = v.gridAt(e.clientX, e.clientY); if (!g) return say('点在冻库外面了，点冻库里面空的地方');
-          const p = pending; pending = null; showPending(); return post('move-boxes', { src: p.src, product_id: p.product_id, boxes: p.boxes, new: { room, gx: g.gx, gy: g.gy } }); }
+          const p = pending; pending = null; showPending(); return askConfirm('move-boxes', { src: p.src, product_id: p.product_id, boxes: p.boxes, new: { room, gx: g.gx, gy: g.gy } }, `把 <b>${esc(p.name)} ${p.boxes} 箱</b> 从 ${esc(p.src)} 挪到这块空地（开一个新位置）？`); }
         return say('目标要是别的位置');
       }
       choose(b, false);
