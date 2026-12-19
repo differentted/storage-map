@@ -9,11 +9,11 @@
   main { padding:10px 12px; }
   .hint { color:#666; }
 </style>
-<script src="data.js?t=20261219143520"></script>
+<script src="data.js?t=20261219145140"></script>
 <script src="pinyin.js"></script>
 </head>
 <body>
-<main><div style="background:#c0392b;color:#fff;padding:6px 10px;border-radius:6px;margin-bottom:6px;font-weight:bold;font-size:13px">模拟（5 家客户，给 Ted 试用）——不是真的订单；JACK 用的网页是 storage-map/c/</div>
+<main><div style="position:fixed;z-index:20;left:50%;bottom:8px;transform:translateX(-50%);background:rgba(192,57,43,.8);color:#fff;padding:3px 10px;border-radius:12px;font-weight:bold;font-size:11px;pointer-events:none;white-space:nowrap">模拟 5 家客户（给 Ted 试用，不是真单）</div>
 
 <style>
   main:has(#cmap) { max-width:none; padding:12px 16px; }   /* 这一页用满整个屏幕宽 */
@@ -111,28 +111,61 @@
   @media (max-width: 1000px) {
     #cmap .wrap { grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); gap:6px; height:calc(100vh - 110px); height:calc(100dvh - 110px); min-height:460px; }
   }
+  /* 手机（Ted 2026-12-19）：整页就是仓库，立体图占满屏幕；按钮、列表透明底浮在图上；「列表」可收起 */
+  #cmap .phoneonly { display:none; }
   @media (max-width: 700px) {
-    main:has(#cmap) { padding:6px; }
-    #cmap { font-size:12px; }
-    #cmap h1 { font-size:16px !important; } #cmap h1 .hint { display:none; }
-    #cmap .card { padding:5px; }
+    body:has(#cmap) { background:#0d1b33; }
+    main:has(#cmap) { padding:0; }
+    #cmap { font-size:12px; color:#eef3fa; }
+    #cmap h1 { display:none; }
+    #cmap .phoneonly { display:inline-block; }
+    #cmap .wrap { display:block; position:relative; height:100vh; height:100dvh; min-height:480px; }
+    #cmap #viewCard { position:absolute; inset:0; padding:0; border:0; border-radius:0; background:#0d1b33; }
+    #cmap canvas#cv { border-radius:0; }
     #cmap .legend { display:none; }
-    #cmap .bar { gap:3px; margin-bottom:4px; }
-    #cmap .bar button, #cmap .bar input, #cmap .pickday select { font-size:12px; padding:2px 6px; }
-    #cmap .bar .room { font-size:13px; padding:3px 8px; }
+    #cmap #viewCard > .bar { position:absolute; z-index:5; top:6px; left:6px; width:50%; gap:3px; margin:0; }
+    #cmap .bar button, #cmap .pickday select { font-size:12px; padding:3px 7px; background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:6px; }
+    #cmap .bar button.on { background:rgba(255,255,255,.88); color:#1f2d3d; border-color:transparent; }
+    #cmap .bar .room { font-size:12px; padding:3px 7px; }
+    #cmap .bar .hint { color:rgba(235,242,250,.65); font-size:10px; }
+    #cmap .pickday { background:rgba(214,72,0,.55); border-color:rgba(255,170,110,.8); color:#fff; padding:1px 4px; }
+    #cmap .pickday select { padding:2px 3px; }
     #cmap [data-view], #cmap #btnLabels { display:none; }
-    #cmap #side { padding:4px; }
-    #cmap #q { font-size:13px; padding:4px 6px; }
-    #cmap .tabs { gap:2px; margin-top:4px; flex-wrap:wrap; } #cmap .tabs button { flex:1 0 45%; font-size:12px; padding:4px 1px; border-radius:5px; }
-    #cmap table { font-size:12px; } #cmap th, #cmap td { padding:3px 3px; }
-    #cmap .hint { font-size:11px; }
+    #cmap .ctl { left:6px; right:auto; bottom:6px; grid-template-columns:repeat(3, 30px); gap:3px; } #cmap .ctl button { height:28px; font-size:12px; }
+    #cmap #side { position:absolute; z-index:5; top:6px; right:6px; bottom:6px; width:46%; padding:5px; border-radius:10px;
+      background:rgba(6,16,36,.40); border:1px solid rgba(255,255,255,.16); backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px); }
+    #cmap.hideSide #side { display:none; }
+    #cmap #q { font-size:12px; padding:4px 6px; background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.35); }
+    #cmap #q::placeholder { color:rgba(235,242,250,.55); }
+    #cmap #focusBar { font-size:11px; padding:4px 6px; background:rgba(253,227,106,.88); color:#1f2d3d; }
+    #cmap #infoBox { background:rgba(0,0,0,.25); border-color:rgba(255,255,255,.18); font-size:11px; }
+    #cmap .tabs { gap:2px; margin-top:4px; flex-wrap:wrap; }
+    #cmap .tabs button { flex:1 0 45%; font-size:12px; padding:4px 1px; border-radius:6px; background:rgba(255,255,255,.10); color:#fff; border:1px solid rgba(255,255,255,.25); }
+    #cmap .tabs button.on { background:rgba(255,255,255,.88); color:#1f2d3d; }
+    #cmap .tabs #tabPick { color:#ffc79e; } #cmap .tabs #tabPick.on { background:#d64800; color:#fff; }
+    #cmap .tabs #tabRoute { color:#a9d0ff; } #cmap .tabs #tabRoute.on { background:#0b5394; color:#fff; }
+    #cmap .list { border:0; margin-top:4px; background:transparent; }
+    #cmap table { font-size:12px; color:#eef3fa; }
+    #cmap th, #cmap td { padding:4px 3px; border-bottom:1px solid rgba(255,255,255,.12); background:transparent; }
+    #cmap th { background:rgba(6,16,36,.75); color:#cfd8e3; font-weight:normal; }
+    #cmap tr[style] td { background:rgba(255,200,0,.13); }
+    #cmap tr[data-b]:hover td, #cmap tr[data-p]:hover td { background:rgba(255,255,255,.12); }
+    #cmap tr.sel td { background:rgba(253,227,106,.88) !important; color:#1f2d3d; } #cmap tr.sel td .hint { color:#5a4a00; }
+    #cmap tr.cust td { background:rgba(255,140,60,.16); color:#ffd9bd; }
+    #cmap tr.cust.sel td { background:rgba(214,72,0,.88); color:#fff; }
+    #cmap tr.total td { background:rgba(0,0,0,.5); color:#fff; }
+    #cmap .hint { font-size:11px; color:rgba(230,236,245,.72); }
+    #cmap .hold { color:#c9b8ff; }
     #cmap td.no { font-size:15px; width:24px; }
-    #cmap .pmode button { font-size:11px; padding:3px 5px; }
-    #cmap .srcbar { font-size:11px; padding:3px 5px; }
-    #cmap .stop { padding:5px; } #cmap .stop .nm { font-size:13px; } #cmap a.nav { font-size:12px; padding:5px 7px; }
-    #cmap .ctl { grid-template-columns:repeat(3, 28px); gap:3px; } #cmap .ctl button { height:26px; font-size:12px; }
-  }
-</style>
+    #cmap .pmode button { font-size:11px; padding:3px 6px; background:transparent; color:#ffd2b0; border-color:rgba(255,170,110,.7); }
+    #cmap .pmode button.on { background:#d64800; color:#fff; }
+    #cmap .srcbar { font-size:11px; padding:3px 5px; background:rgba(255,214,102,.18); color:#ffe6a6; }
+    #cmap .srcbar.plan { background:rgba(255,214,102,.18); color:#ffe6a6; }
+    #cmap .stop { padding:5px; background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.18); }
+    #cmap .stop .nm { font-size:13px; } #cmap .stop .ad { color:#cfd8e3; font-size:11px; }
+    #cmap .stop.miss { background:rgba(255,90,60,.12); border-color:rgba(255,120,90,.5); }
+    #cmap a.nav { font-size:12px; padding:5px 7px; } #cmap a.nav.ghost { background:transparent; color:#a9d0ff; border-color:#a9d0ff; }
+  }</style>
 
 <div id="cmap" class="ro">
   <h1 style="margin:0 0 4px; font-size:22px">C 仓货位图 <span class="hint" style="font-size:13px; font-weight:normal">只能看、不能改；13 箱一栋；先出大冻库、再出小冻库；在列表里点产品，图上马上亮出它在哪</span></h1>
@@ -143,15 +176,15 @@
         <button class="room" data-room="小">小冻库</button>
         <button class="room" data-room="both" title="列表列两个库加起来的总数；点产品，图会自己跳到它在的那个冻库">两个库一起</button>
         <span style="width:8px"></span>
-        视角：<button data-view="default" class="on">斜看</button><button data-view="front">正面</button>
+        <span data-view="lbl">视角：</span><button data-view="default" class="on">斜看</button><button data-view="front">正面</button>
         <button data-view="top">俯视</button><button data-view="side">侧面</button>
-        <button id="btnLabels" title="平时只写找到的、鼠标指着的；点了每个位置都写名字">显示全部名字</button>
+        <button id="sideTog" class="phoneonly">列表 ▸</button><button id="btnLabels" title="平时只写找到的、鼠标指着的；点了每个位置都写名字">显示全部名字</button>
         <span style="width:8px"></span>
         <span class="pickday" id="pickWrap" title="选一个送货日：亮出这天要拿的货在哪，按离门远近编好顺序（先右手、再左手，从门口往里）">🚚 送货日：<select id="pickDay"><option value="">不看，只看库存</option></select></span>
         <span style="width:8px"></span>
         <span class="editonly">看哪天的出入：<input type="date" id="day" value=""><button id="today">今天</button></span>
         <span style="flex:1"></span>
-        <span class="hint">更新时间：<span id="genAt">19/12 14:35</span></span>
+        <span class="hint">更新时间：<span id="genAt">19/12 14:51</span></span>
         <button id="btnSite" class="editonly" title="把现在的 C 仓库存和位置传到网上，JACK 用微信点链接就能看（只能看、不能改）">📤 给 JACK 的网页</button>
         <button id="btnEdit" class="editonly">✋ 调整摆放</button>
       </div>
@@ -196,7 +229,7 @@
 
 <script src="../vendor/three-r128/three.min.js"></script>
 <script src="../vendor/three-r128/OrbitControls.js"></script>
-<script src="cmap3d.js?v=20261219b"></script>
+<script src="cmap3d.js?v=20261219d"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -205,6 +238,7 @@
   let pick = null, order = [];   // 送货日拣货（Ted 2026-12-19）：这天要拿的；order = 按离门远近排好的位置
   let pickMode = 'cust', custSel = null;   // 拣货看法：cust 按客户（默认，JACK 建议）/ door 按离门远近 / prod 按产品；custSel = 选中的客户
   const RO_SITE = !!window.CMAP_DATA;   // 给 JACK 的网页
+  const PHONE = window.matchMedia && matchMedia('(max-width: 700px)').matches;   // 手机：满屏仓库、列表浮在上面
   const v = CMap3D.create($('#cv'));
   const fmt = n => (Math.round(n * 10) / 10).toLocaleString();
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -243,7 +277,17 @@
 
   function renderList() {
     const q = $('#q').value.trim();
-    if (tab === 'prod' && !both) {   // 只看选中的冻库（Ted 2026-12-18）
+    if (tab === 'prod' && PHONE) {   // 手机（Ted 2026-12-19）：每样产品 C 仓一共几箱，两栏，点了图上才写名字和箱数
+      const list = products().filter(p => match(p.full, q) || match(p.n, q));
+      let h = '<table><tr><th>产品（C 仓一共）</th><th class="n">箱</th></tr>', T = 0;
+      for (const p of list) {
+        const all = p.大 + p.小 + p.无; T += all;
+        const ex = p.ex.map(e => e.t).join('、');
+        h += `<tr data-p="${p.pid}" class="${p.pid === focusPid ? 'sel' : ''}"><td>${esc(p.n)}${p.hd ? `<div class="hint">预扣 ${fmt(p.hd)}</div>` : ''}${ex ? `<div class="hint">${esc(ex)}</div>` : ''}</td><td class="n"><b>${all ? fmt(all) : ''}</b></td></tr>`;
+      }
+      h += `<tr class="total"><td>合计 ${list.length} 种</td><td class="n">${fmt(T)}</td></tr></table>`;
+      $('#list').innerHTML = h;
+    } else if (tab === 'prod' && !both) {   // 只看选中的冻库（Ted 2026-12-18）
       const other = room === '大' ? '小' : '大';
       const all = products().filter(p => match(p.full, q) || match(p.n, q));
       const list = all.filter(p => p[room] > 0 || p.ex.some(e => e.room === room)).sort((a, b) => b[room] - a[room]);
@@ -324,14 +368,15 @@
   }
   function applyFocus(move) {
     const bar = $('#focusBar');
-    if (v) v.setTags(pickTags());
-    if (!focusPid && pick && v && pickMode === 'cust' && custSel != null) {   // 选了一家：只亮这家的货
+    const inPick = pick && (tab === 'pick' || tab === 'route');   // 只有在拣货、路线页才亮这天的货（Ted 2026-12-19）
+    if (v) { v.setTags(inPick ? pickTags() : null); v.setQuiet(!focusPid && inPick && !(pickMode === 'cust' && custSel != null)); }
+    if (!focusPid && inPick && v && pickMode === 'cust' && custSel != null) {   // 选了一家：只亮这家的货
       const c = custList().find(x => x.k === custSel), bs = c ? c.items.map(i => i.batch) : [];
       const here = bs.filter(b => (rows.find(r => r.batch === b) || {}).room === room);
       if (move && !here.length && bs.length) { const r0 = rows.find(r => r.batch === bs[0]); if (r0 && ROOMS[r0.room] && r0.room !== room) { both = false; room = r0.room; $$('.room').forEach(x => x.classList.toggle('on', x.dataset.room === room)); v.show(rows, room, { labels }); v.setTags(pickTags()); return applyFocus(move); } }
       v.highlight(here.length ? here : []); if (move && here.length) v.fitTo(here); bar.style.display = 'none'; return;
     }
-    if (!focusPid && pick && v) { const here = order.filter(o => o.room === room).map(o => o.batch); v.highlight(here.length ? here : null); if (move && here.length) v.fitTo(here); bar.style.display = 'none'; return; }
+    if (!focusPid && inPick && v) { const here = order.filter(o => o.room === room).map(o => o.batch); v.highlight(here.length ? here : null); if (move) v.setView('default'); bar.style.display = 'none'; return; }   // 没选客户：看整个冻库，不凑近
     if (!focusPid || !v) { if (v) v.highlight(null); bar.style.display = 'none'; return; }
     const p = products().find(x => x.pid === focusPid);
     if (!p) { focusPid = null; v.highlight(null); bar.style.display = 'none'; return; }
@@ -339,7 +384,7 @@
     const otherRoom = room === '大' ? '小' : '大', there = p.locs.filter(r => r.room === otherRoom);
     v.highlight(here.length ? here : null); if (move && here.length) v.fitTo(here);
     bar.style.display = 'block';
-    bar.innerHTML = `<b>${esc(p.n)}</b>：${ROOMS[room]} ${here.length} 处（${here.map(esc).join('、') || '没有'}）` +
+    bar.innerHTML = `<b>${esc(p.n)}</b> C 仓一共 <b>${fmt(p.大 + p.小 + p.无)}</b> 箱；${ROOMS[room]} ${here.length} 处（${here.map(esc).join('、') || '没有'}）` +
       (there.length ? `；${ROOMS[otherRoom]}还有 ${there.length} 处 ${fmt(p[otherRoom])} 箱<button data-go="${otherRoom}">去看</button>` : '') +
       `<button id="clearFocus">全部显示</button>`;
   }
@@ -363,8 +408,9 @@
       }
       return t;
     }
-    const num = pickMode === 'door';   // 按客户没选人、按产品：只写拿什么几箱，不编号（编号是离门远近的顺序）
-    for (const o of order) if (o.room === room) t[o.batch] = `${num ? o.no + ' ' : ''}${o.items.map(i => i.short + ' ' + fmt(i.boxes) + '箱').join('、')}`;
+    // 没点到的不写字（Ted 2026-12-19：立体图不要一堆字挡住）；只写点中的那个位置
+    const o = order.find(x => x.batch === sel && x.room === room);
+    if (o) t[o.batch] = `${pickMode === 'door' ? o.no + ' ' : ''}${o.items.map(i => i.short + ' ' + fmt(i.boxes) + '箱').join('、')}`;
     return t;
   }
   // ---- 拣货三种看法（2026-12-19 JACK：按客户先拿完一家；按离门远近；按产品）----
@@ -392,14 +438,15 @@
     let h = '<table><tr><th>先送先拿</th><th class="n">箱</th></tr>', tot = 0, nOther = 0;
     for (const c of custList()) {
       const n = c.items.reduce((a, i) => a + i.boxes, 0); tot += n; nOther += c.other.length;
-      h += `<tr class="cust${custSel === c.k ? ' sel' : ''}" data-c="${c.k}"><td><span style="font-size:15px">${c.no}</span> ${esc(c.name)}<div class="hint">${esc(c.addr || c.why || '')}</div></td><td class="n">${fmt(n)}</td></tr>`;
+      h += `<tr class="cust${custSel === c.k ? ' sel' : ''}" data-c="${c.k}"><td><span style="font-size:15px">${c.no}</span> ${esc(c.name)}${custSel === c.k || !c.seq ? `<div class="hint">${esc(c.addr || c.why || '')}</div>` : ''}</td><td class="n">${fmt(n)}</td></tr>`;
+      if (custSel !== c.k) continue;   // 没点的客户只写名字，点了才展开（Ted 2026-12-19）
       const its = c.items.slice().sort((a, b) => (di[a.batch] ?? 999) - (di[b.batch] ?? 999));
       for (const i of its) h += `<tr data-b="${esc(i.batch)}" class="${i.batch === sel ? 'sel' : ''}"><td style="padding-left:12px"><b>${esc(i.short)}</b><div class="hint">${esc(i.batch)} · ${esc(sideOf(i.batch))}</div></td><td class="n"><b>${fmt(i.boxes)}</b></td></tr>`;
       for (const o of c.other) h += `<tr style="background:#fffaf0"><td style="padding-left:12px">${esc(o.name)}<div class="hint">${esc(o.where === '—' ? '不在 C 仓位置上' : o.where)}${o.why ? ' · ' + esc(o.why) : ''}</div></td><td class="n">${esc(o.qty)}</td></tr>`;
     }
     h += `<tr class="total"><td>合计 ${custList().length} 家${nOther ? `（另有 ${nOther} 行不在 C 仓位置上）` : ''}</td><td class="n">${fmt(tot)}</td></tr></table>`;
     if (!custList().length) h += '<div class="hint" style="padding:6px">这天还没有单</div>';
-    h += '<div class="hint" style="padding:6px">点客户那一行：图上只亮这家的货；再点一下全部亮。黄底的行不在 C 仓位置上拿（S/B/A、C 仓不够、样品、要拆箱的）。</div>';
+    h += '<div class="hint" style="padding:6px">点客户名字展开这家要拿的货，图上只写这家的；再点一下收起。黄底的行不在 C 仓位置上拿（S/B/A、C 仓不够、样品、要拆箱的）。</div>';
     return h;
   }
   function prodHtml() {
@@ -527,7 +574,7 @@
     $('#infoBox').innerHTML = h;
   }
   function choose(b, focus) {
-    sel = b; if (v) { v.select(b); if (focus && b) v.focusOn(b); }
+    sel = b; if (v) { v.select(b); if (focus && b) v.focusOn(b); if (pick && (tab === 'pick' || tab === 'route')) v.setTags(pickTags()); }
     $$('#list tr[data-b]').forEach(tr => tr.classList.toggle('sel', tr.dataset.b === b));
     if (b && tab === 'loc') { const tr = $(`#list tr[data-b="${CSS.escape(b)}"]`); if (tr) tr.scrollIntoView({ block: 'nearest' }); }
     showInfo();
@@ -579,7 +626,15 @@
     const q = $('#q').value.trim();
     if (tab === 'prod' && q) { const hits = products().filter(p => match(p.full, q) || match(p.n, q)); if (hits.length === 1) focusProduct(hits[0].pid, true); }
   };
-  $$('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); renderList(); });
+  if (PHONE) $('#q').placeholder = '找产品（拼音首字母也行）';
+  const SIDE_W = 0.47;   // 手机右边列表占的宽（跟 CSS #side 的 46% 加边距对上）
+  const reframe = () => { const r = $('[data-rot="reset"]'); if (r) r.click(); setTimeout(() => applyFocus(true), 50); };
+  if (PHONE && v && v.setShift) { v.setShift(SIDE_W); setTimeout(reframe, 30); }
+  $('#sideTog').onclick = () => {
+    const h = $('#cmap').classList.toggle('hideSide'); $('#sideTog').textContent = h ? '列表 ◂' : '列表 ▸';
+    if (v && v.setShift) { v.setShift(h ? 0 : SIDE_W); reframe(); }
+  };
+  $$('.tabs button').forEach(b => b.onclick =() => { tab = b.dataset.tab; $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); applyFocus(true); renderList(); });
   $('#list').onclick = e => {
     const pm = e.target.closest('[data-pm]'); if (pm) { pickMode = pm.dataset.pm; custSel = null; applyFocus(true); return renderList(); }
     const pc = e.target.closest('[data-pc]');   // 送货路线里「看要拿的货」：跳回拣货、只亮这家
