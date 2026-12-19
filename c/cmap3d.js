@@ -93,7 +93,7 @@ function create(overlay) {
 
   function clear() {
     scene.remove(group); group.traverse(o => { if (o.geometry && o.geometry !== boxGeo && o.geometry !== edgeGeo && !Object.values(layerGeo).includes(o.geometry)) o.geometry.dispose(); });
-    group = new THREE.Group(); scene.add(group); pickables = []; locs = {};
+    group = new THREE.Group(); scene.add(group); pickables = []; locs = {}; markers = null;
   }
   const layerGeo = {};
   function layersGeo(n) {   // 单位方块分成 n 层：每层一圈线 + 四条竖边
@@ -132,19 +132,23 @@ function create(overlay) {
   function show(rows, room, o) {
     o = o || {}; labelsOn = !!o.labels; roomKey = room; rowsNow = rows; clear(); drawn = [];
     const keys = room === 'both' ? ['大', '小'] : [ROOM[room] ? room : '大'];
-    let ox = 0, maxH = 1, maxD = 1;
+    // o.stack（手机竖屏）：小冻库画在大冻库后面（上面），竖着排更大；电脑上并排
+    let ox = 0, oz = 0, maxH = 1;
     for (const k of keys) {
-      const h = buildRoom(rows, k, ox, keys.length === 1);
-      if (h != null) { drawn.push({ key: k, ox, R: ROOM[k] }); maxH = Math.max(maxH, h); maxD = Math.max(maxD, ROOM[k].d); }
+      if (o.stack && k === '小' && keys.length > 1) { ox = 0; oz = -(ROOM['小'].d + 12); }
+      const h = buildRoom(rows, k, ox, keys.length === 1, oz);
+      if (h != null) { drawn.push({ key: k, ox, oz, R: ROOM[k] }); maxH = Math.max(maxH, h); }
       ox += ROOM[k].w + 8;
     }
     if (!drawn.length) { dirty = true; return; }
-    const xa = drawn[0].ox, xb = drawn[drawn.length - 1].ox + drawn[drawn.length - 1].R.w;
-    frame = { cx: (xa + xb) / 2, cz: maxD / 2, cy: 0.6, sx: xb - xa + 2, sz: maxD + 2, sy: maxH };
+    const xa = Math.min(...drawn.map(d => d.ox)), xb = Math.max(...drawn.map(d => d.ox + d.R.w));
+    const za = Math.min(...drawn.map(d => d.oz)), zb = Math.max(...drawn.map(d => d.oz + d.R.d));
+    frame = { cx: (xa + xb) / 2, cz: (za + zb) / 2, cy: 0.6, sx: xb - xa + 2, sz: zb - za + 2, sy: maxH };
     select(selected && locs[selected] ? selected : null);
     goTo(curView, true);
   }
-  function buildRoom(rows, room, ox, single) {
+  function buildRoom(rows, room, ox, single, oz) {
+    oz = oz || 0;
     const R = ROOM[room] || ROOM['大'];
     const mine = rows.filter(r => r.room === room && r.gw != null);
     if (!mine.length) return null;
@@ -155,25 +159,25 @@ function create(overlay) {
     if (single) gmap = { x0, y0, sx, sz };
     const pad = 1.2;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(R.w + pad * 2, R.d + pad * 2), new THREE.MeshLambertMaterial({ color: FLOOR }));
-    floor.rotation.x = -Math.PI / 2; floor.position.set(ox + R.w / 2, 0, R.d / 2); group.add(floor);
-    const wall = []; const P = (a, b, c) => [a + ox, b, c];
+    floor.rotation.x = -Math.PI / 2; floor.position.set(ox + R.w / 2, 0, oz + R.d / 2); group.add(floor);
+    const wall = []; const P = (a, b, c) => [a + ox, b, c + oz];
     const D0 = DOOR[room] || DOOR['大'], D = { x: D0.x + ox, w: D0.w }, dl = D0.x - D0.w / 2, dr = D0.x + D0.w / 2, zf = R.d + pad;
     for (const y of [0.02, 0.35]) wall.push(P(-pad, y, -pad), P(R.w + pad, y, -pad), P(R.w + pad, y, -pad), P(R.w + pad, y, zf),
       P(R.w + pad, y, zf), P(dr, y, zf), P(dl, y, zf), P(-pad, y, zf), P(-pad, y, zf), P(-pad, y, -pad));   // 前墙在门那里断开
     {   // 门：两根门柱 + 门楣 + 半透明门板，地上一块黄色
       const dm = new THREE.MeshLambertMaterial({ color: 0xffc83d }), H = 2.2;
-      for (const x of [dl + ox, dr + ox - 0.25]) { const m = new THREE.Mesh(boxGeo, dm); m.scale.set(0.25, H, 0.25); m.position.set(x + 0.125, H / 2, zf); group.add(m); }
-      const top = new THREE.Mesh(boxGeo, dm); top.scale.set(D.w, 0.25, 0.25); top.position.set(D.x, H, zf); group.add(top);
+      for (const x of [dl + ox, dr + ox - 0.25]) { const m = new THREE.Mesh(boxGeo, dm); m.scale.set(0.25, H, 0.25); m.position.set(x + 0.125, H / 2, zf + oz); group.add(m); }
+      const top = new THREE.Mesh(boxGeo, dm); top.scale.set(D.w, 0.25, 0.25); top.position.set(D.x, H, zf + oz); group.add(top);
       const pan = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0xffe28a, transparent: true, opacity: 0.25, depthWrite: false }));
-      pan.scale.set(D.w - 0.5, H - 0.1, 0.05); pan.position.set(D.x, H / 2, zf); group.add(pan);
+      pan.scale.set(D.w - 0.5, H - 0.1, 0.05); pan.position.set(D.x, H / 2, zf + oz); group.add(pan);
       const mat = new THREE.Mesh(new THREE.PlaneGeometry(D.w, pad * 1.6), new THREE.MeshLambertMaterial({ color: 0xffc83d, transparent: true, opacity: 0.35 }));
-      mat.rotation.x = -Math.PI / 2; mat.position.set(D.x, 0.01, zf); group.add(mat);
+      mat.rotation.x = -Math.PI / 2; mat.position.set(D.x, 0.01, zf + oz); group.add(mat);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall.flat(), 3));
     group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc0d8ee, transparent: true, opacity: 0.8 })));
     let maxH = 1;
     for (const r of mine) {
-      const fx = ox + (r.gx - x0) * sx + GAP / 2, fz = (r.gy - y0) * sz + GAP / 2;
+      const fx = ox + (r.gx - x0) * sx + GAP / 2, fz = oz + (r.gy - y0) * sz + GAP / 2;
       const fw = Math.max(0.5, r.gw * sx - GAP), fd = Math.max(0.5, r.gh * sz - GAP);
       const seq = boxesOf(r), n = Math.ceil(seq.length / PER_STACK);
       const loc = locs[r.batch] = { r, x: fx, z: fz, w: fw, d: fd, top: 0, meshes: [] };
@@ -207,7 +211,26 @@ function create(overlay) {
     return maxH;
   }
 
+  // 亮出来的位置加一个半透明黄柱子 + 黄框（Ted 2026-12-19：公斤货只是一块矮灰块、1 箱太小，两个库一起时看不出亮了）
+  let markers = null;
+  const mkMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.55, depthWrite: false });
+  const mkEdge = new THREE.LineBasicMaterial({ color: 0xffd23f });
+  function drawMarkers(list) {
+    if (markers) { group.remove(markers); markers = null; }
+    if (!list.length) return;
+    markers = new THREE.Group();
+    const minH = STACK_M * U * 1.15;   // 至少比一整栋还高一点，远看也看得到
+    for (const b of list) {
+      const L = locs[b]; if (!L) continue;
+      const h = Math.max(L.top + 0.6, minH), w = Math.max(L.w, 4), d = Math.max(L.d, 4);
+      const m = new THREE.Mesh(boxGeo, mkMat); m.scale.set(w + 0.6, h, d + 0.6);
+      m.position.set(L.x + L.w / 2, h / 2, L.z + L.d / 2); m.renderOrder = 5;
+      m.add(new THREE.LineSegments(edgeGeo, mkEdge)); markers.add(m);
+    }
+    group.add(markers);
+  }
   function paint() {
+    drawMarkers(Object.keys(locs).filter(b => b === selected || (hl && hl.has(b))));
     for (const [b, L] of Object.entries(locs)) {
       const on = b === selected || (hl && hl.has(b)), faded = hl && !on;
       for (const m of L.meshes) {
@@ -348,9 +371,9 @@ function create(overlay) {
     const a = proj(d0.ox, 0, R.d / 2), b = proj(d0.ox + R.w, 0, R.d / 2), pxPerUnit = Math.hypot(a[0] - b[0], a[1] - b[1]) / R.w;
     const fs = Math.max(9, Math.min(14, Math.round(pxPerUnit * 0.62)));
     for (const dr of drawn) {   // 每个冻库写库名、门（两个库一起时各写各的）
-      chip(proj(dr.ox + dr.R.w / 2, 0.05, -4), dr.key === '大' ? (drawn.length > 1 ? '大冻库' : '大冻库（照手写原图排）') : (drawn.length > 1 ? '小冻库' : '小冻库（照手写原图排）'), 'rgba(18,48,92,0.95)', '#cfe3ff', 11);
+      chip(proj(dr.ox + dr.R.w / 2, 0.05, (dr.oz || 0) - 4), dr.key === '大' ? (drawn.length > 1 ? '大冻库' : '大冻库（照手写原图排）') : (drawn.length > 1 ? '小冻库' : '小冻库（照手写原图排）'), 'rgba(18,48,92,0.95)', '#cfe3ff', 11);
       const D = DOOR[dr.key] || DOOR['大'];
-      chip(proj(dr.ox + D.x, 0.05, dr.R.d + 6), '↑ 冻库门', 'rgba(255,200,61,0.96)', '#3a2a00', 13);
+      chip(proj(dr.ox + D.x, 0.05, (dr.oz || 0) + dr.R.d + 6), '↑ 冻库门', 'rgba(255,200,61,0.96)', '#3a2a00', 13);
     }
     {   // 名字（Ted 2026-12-18：字太多不好看）：平时只写找到的产品位置、鼠标指着的；点「显示名字」才全写
       const placed = [], list = Object.values(locs).sort((p, q) => (tags ? (tags[q.r.batch] ? 1 : 0) - (tags[p.r.batch] ? 1 : 0) : 0) || (q.z + q.d) - (p.z + p.d));

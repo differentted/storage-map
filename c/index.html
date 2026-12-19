@@ -9,7 +9,7 @@
   main { padding:10px 12px; }
   .hint { color:#666; }
 </style>
-<script src="data.js?t=20261219153212"></script>
+<script src="data.js?t=20261219163845"></script>
 <script src="pinyin.js"></script>
 </head>
 <body>
@@ -188,7 +188,7 @@
         <span style="width:8px"></span>
         <span class="editonly">看哪天的出入：<input type="date" id="day" value=""><button id="today">今天</button></span>
         <span style="flex:1"></span>
-        <span class="hint">更新时间：<span id="genAt">19/12 15:32</span></span>
+        <span class="hint">更新时间：<span id="genAt">19/12 16:38</span></span>
         <button id="btnSite" class="editonly" title="把现在的 C 仓库存和位置传到网上，JACK 用微信点链接就能看（只能看、不能改）">📤 给 JACK 的网页</button>
         <button id="btnEdit" class="editonly">✋ 调整摆放</button>
       </div>
@@ -235,7 +235,7 @@
 
 <script src="../vendor/three-r128/three.min.js"></script>
 <script src="../vendor/three-r128/OrbitControls.js"></script>
-<script src="cmap3d.js?v=20261219f"></script>
+<script src="cmap3d.js?v=20261219i"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -275,7 +275,7 @@
   }
 
   function draw() {
-    if (v) v.show(rows, both && !editing ? 'both' : room, { labels });
+    if (v) v.show(rows, both && !editing ? 'both' : room, { labels, stack: PHONE });
     if (pick) makeOrder();   // 挪过位置，顺序跟着重排
     applyFocus(false);
     if (v && sel) v.select(sel);
@@ -408,7 +408,7 @@
   }
   // 两个库一起：图上两个冻库并排（大在左、小在右），列表列两个库加起来（Ted 2026-12-19）
   function vis(rm) { return both && !editing ? !!ROOMS[rm] : rm === room; }
-  function setBoth() { both = true; $$('.room').forEach(x => x.classList.toggle('on', x.dataset.room === 'both')); if (v) { v.show(rows, editing ? room : 'both', { labels }); applyFocus(true); } }
+  function setBoth() { both = true; $$('.room').forEach(x => x.classList.toggle('on', x.dataset.room === 'both')); if (v) { v.show(rows, editing ? room : 'both', { labels, stack: PHONE }); applyFocus(true); } }
   function clearFocus() { focusPid = null; applyFocus(); renderList(); }
 
   // ---- 送货日拣货 ----
