@@ -9,7 +9,7 @@
   main { padding:10px 12px; }
   .hint { color:#666; }
 </style>
-<script src="data.js?t=20261219150406"></script>
+<script src="data.js?t=20261219151748"></script>
 <script src="pinyin.js"></script>
 </head>
 <body>
@@ -135,7 +135,7 @@
     #cmap #side { position:absolute; z-index:5; top:6px; right:4px; bottom:6px; width:34%; padding:4px; border-radius:10px;
       background:rgba(6,16,36,.40); border:1px solid rgba(255,255,255,.16); backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px); }
     #cmap.hideSide #side { display:none; }
-    #cmap #q { font-size:12px; padding:4px 6px; background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.35); }
+    #cmap #q { font-size:16px; padding:3px 6px; background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.35); }
     #cmap #q::placeholder { color:rgba(235,242,250,.55); }
     #cmap #focusBar { font-size:11px; padding:4px 6px; background:rgba(253,227,106,.88); color:#1f2d3d; }
     #cmap #infoBox { background:rgba(0,0,0,.25); border-color:rgba(255,255,255,.18); font-size:11px; }
@@ -188,7 +188,7 @@
         <span style="width:8px"></span>
         <span class="editonly">看哪天的出入：<input type="date" id="day" value=""><button id="today">今天</button></span>
         <span style="flex:1"></span>
-        <span class="hint">更新时间：<span id="genAt">19/12 15:04</span></span>
+        <span class="hint">更新时间：<span id="genAt">19/12 15:17</span></span>
         <button id="btnSite" class="editonly" title="把现在的 C 仓库存和位置传到网上，JACK 用微信点链接就能看（只能看、不能改）">📤 给 JACK 的网页</button>
         <button id="btnEdit" class="editonly">✋ 调整摆放</button>
       </div>
@@ -235,13 +235,14 @@
 
 <script src="../vendor/three-r128/three.min.js"></script>
 <script src="../vendor/three-r128/OrbitControls.js"></script>
-<script src="cmap3d.js?v=20261219e"></script>
+<script src="cmap3d.js?v=20261219f"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const ROOMS = { '大': '大冻库', '小': '小冻库' };
   let room = '大', rows = [], log = [], sel = null, labels = false, tab = 'prod', both = false, focusPid = null, editing = false, pending = null;
   let pick = null, order = [];   // 送货日拣货（Ted 2026-12-19）：这天要拿的；order = 按离门远近排好的位置
+  let qHits = null;   // 搜索搜到的产品
   let pickMode = 'cust', custSel = null;   // 拣货看法：cust 按客户（默认，JACK 建议）/ door 按离门远近 / prod 按产品；custSel = 选中的客户
   const RO_SITE = !!window.CMAP_DATA;   // 给 JACK 的网页
   const PHONE = window.matchMedia && matchMedia('(max-width: 700px)').matches;   // 手机：满屏仓库、列表浮在上面
@@ -274,7 +275,7 @@
   }
 
   function draw() {
-    if (v) v.show(rows, room, { labels });
+    if (v) v.show(rows, both && !editing ? 'both' : room, { labels });
     if (pick) makeOrder();   // 挪过位置，顺序跟着重排
     applyFocus(false);
     if (v && sel) v.select(sel);
@@ -369,8 +370,9 @@
     focusPid = pid; sel = null;
     const p = products().find(x => x.pid === pid);
     if (p && switchRoom) {
-      const here = p.locs.filter(r => r.room === room).length;
-      if (!here) { const other = p.locs.find(r => r.room && r.room !== room); if (other) setRoom(other.room, true); }
+      const rs = new Set(p.locs.map(r => r.room).filter(x => ROOMS[x]));
+      if (rs.size > 1 && !both) setBoth();   // 两个库都有：两个库一起画出来（Ted 2026-12-19）
+      else if (!both && rs.size && !rs.has(room)) setRoom([...rs][0], true);
     }
     applyFocus(true); renderList(); showInfo();
   }
@@ -380,22 +382,33 @@
     if (v) { v.setTags(inPick ? pickTags() : null); v.setQuiet(!focusPid && inPick && !(pickMode === 'cust' && custSel != null)); }
     if (!focusPid && inPick && v && pickMode === 'cust' && custSel != null) {   // 选了一家：只亮这家的货
       const c = custList().find(x => x.k === custSel), bs = c ? c.items.map(i => i.batch) : [];
-      const here = bs.filter(b => (rows.find(r => r.batch === b) || {}).room === room);
-      if (move && !here.length && bs.length) { const r0 = rows.find(r => r.batch === bs[0]); if (r0 && ROOMS[r0.room] && r0.room !== room) { both = false; room = r0.room; $$('.room').forEach(x => x.classList.toggle('on', x.dataset.room === room)); v.show(rows, room, { labels }); v.setTags(pickTags()); return applyFocus(move); } }
+      const here = bs.filter(b => vis((rows.find(r => r.batch === b) || {}).room));
+      if (move && !here.length && bs.length) { const r0 = rows.find(r => r.batch === bs[0]); if (r0 && ROOMS[r0.room] && !vis(r0.room)) { both = false; room = r0.room; $$('.room').forEach(x => x.classList.toggle('on', x.dataset.room === room)); v.show(rows, room, { labels }); v.setTags(pickTags()); return applyFocus(move); } }
       v.highlight(here.length ? here : []); if (move && here.length) v.setView('default');   /* 点了产品、客户：看整个冻库，不凑近（Ted 2026-12-19） */ bar.style.display = 'none'; return;
     }
-    if (!focusPid && inPick && v) { const here = order.filter(o => o.room === room).map(o => o.batch); v.highlight(here.length ? here : null); if (move) v.setView('default'); bar.style.display = 'none'; return; }   // 没选客户：看整个冻库，不凑近
+    if (!focusPid && inPick && v) { const here = order.filter(o => vis(o.room)).map(o => o.batch); v.highlight(here.length ? here : null); if (move) v.setView('default'); bar.style.display = 'none'; return; }   // 没选客户：看整个冻库，不凑近
+    if (!focusPid && qHits && qHits.length && v) {   // 搜到好几样：都亮出来
+      const hs = [...new Set(qHits.flatMap(p => p.locs.filter(r => vis(r.room)).map(r => r.batch)))];
+      v.highlight(hs.length ? hs : null); if (move && hs.length) v.setView('default');
+      bar.style.display = 'block'; bar.innerHTML = `搜到 <b>${qHits.length}</b> 样，图上亮的就是；点下面一样只看它`; return;
+    }
     if (!focusPid || !v) { if (v) v.highlight(null); bar.style.display = 'none'; return; }
     const p = products().find(x => x.pid === focusPid);
     if (!p) { focusPid = null; v.highlight(null); bar.style.display = 'none'; return; }
-    const here = p.locs.filter(r => r.room === room).map(r => r.batch);
-    const otherRoom = room === '大' ? '小' : '大', there = p.locs.filter(r => r.room === otherRoom);
+    const here = [...new Set(p.locs.filter(r => vis(r.room)).map(r => r.batch))];
     v.highlight(here.length ? here : null); if (move && here.length) v.setView('default');   /* 点了产品、客户：看整个冻库，不凑近（Ted 2026-12-19） */
+    // 黄条：每个库几处、多少（箱，或公斤 / 盒 / 片照原单位写，Ted 2026-12-19：腊肉写 0 箱看不懂）
+    const qty = rk => [p[rk] ? fmt(p[rk]) + ' 箱' : '', ...p.ex.filter(e => e.room === rk).map(e => e.t)].filter(Boolean).join(' + ') || '0';
+    const part = rk => { const ls = [...new Set(p.locs.filter(r => r.room === rk).map(r => r.batch))]; return ls.length ? `${ROOMS[rk] || '没放位置'} <b>${esc(qty(rk))}</b>（${ls.map(esc).join('、')}）` : ''; };
+    const otherRoom = room === '大' ? '小' : '大', hasOther = !both && p.locs.some(r => r.room === otherRoom);
     bar.style.display = 'block';
-    bar.innerHTML = `<b>${esc(p.n)}</b> C 仓一共 <b>${fmt(p.大 + p.小 + p.无)}</b> 箱；${ROOMS[room]} ${here.length} 处（${here.map(esc).join('、') || '没有'}）` +
-      (there.length ? `；${ROOMS[otherRoom]}还有 ${there.length} 处 ${fmt(p[otherRoom])} 箱<button data-go="${otherRoom}">去看</button>` : '') +
+    bar.innerHTML = `<b>${esc(p.n)}</b>：${['大', '小', '无'].map(part).filter(Boolean).join('；')}` +
+      (hasOther ? `<button data-go="${otherRoom}">去看${ROOMS[otherRoom]}</button>` : '') +
       `<button id="clearFocus">全部显示</button>`;
   }
+  // 两个库一起：图上两个冻库并排（大在左、小在右），列表列两个库加起来（Ted 2026-12-19）
+  function vis(rm) { return both && !editing ? !!ROOMS[rm] : rm === room; }
+  function setBoth() { both = true; $$('.room').forEach(x => x.classList.toggle('on', x.dataset.room === 'both')); if (v) { v.show(rows, editing ? room : 'both', { labels }); applyFocus(true); } }
   function clearFocus() { focusPid = null; applyFocus(); renderList(); }
 
   // ---- 送货日拣货 ----
@@ -409,7 +422,7 @@
       for (const c of custList()) {
         if (custSel != null && c.k !== custSel) continue;
         for (const i of c.items) {
-          const r = rows.find(z => z.batch === i.batch); if (!r || r.room !== room) continue;
+          const r = rows.find(z => z.batch === i.batch); if (!r || !vis(r.room)) continue;
           const s = `${c.no} ${i.short} ${fmt(i.boxes)}箱`;   // 选了哪家列表上看得到，图上不再写店名（手机上太长）
           t[i.batch] = t[i.batch] ? t[i.batch] + '；' + s : s;
         }
@@ -417,7 +430,7 @@
       return t;
     }
     // 没点到的不写字（Ted 2026-12-19：立体图不要一堆字挡住）；只写点中的那个位置
-    const o = order.find(x => x.batch === sel && x.room === room);
+    const o = order.find(x => x.batch === sel && vis(x.room));
     if (o) t[o.batch] = `${pickMode === 'door' ? o.no + ' ' : ''}${o.items.map(i => i.short + ' ' + fmt(i.boxes) + '箱').join('、')}`;
     return t;
   }
@@ -626,7 +639,7 @@
 
   // ---- 事件 ----
   $$('.room').forEach(b => b.onclick = () => {
-    if (b.dataset.room === 'both') { both = true; $$('.room').forEach(x => x.classList.toggle('on', x === b)); return renderList(); }
+    if (b.dataset.room === 'both') { setBoth(); return renderList(); }
     both = false; setRoom(b.dataset.room, true);
   });
   $$('[data-view]').forEach(b => b.onclick = () => { if (editing && b.dataset.view !== 'top') return say('调整摆放时只用俯视（拖得准）；先点「退出调整」再换视角'); $$('[data-view]').forEach(x => x.classList.toggle('on', x === b)); v && v.setView(b.dataset.view); });
@@ -638,7 +651,14 @@
   $('#q').oninput = () => {
     renderList();
     const q = $('#q').value.trim();
-    if (tab === 'prod' && q) { const hits = products().filter(p => match(p.full, q) || match(p.n, q)); if (hits.length === 1) focusProduct(hits[0].pid, true); }
+    // 搜索（Ted 2026-12-19）：搜到几样就在图上全亮出来写名字；以前点的不在搜到的里面就取消，免得黄条还写着别的产品
+    if (q && tab !== 'prod' && tab !== 'loc') { tab = 'prod'; $$('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'prod')); }   // 在拣货页打字找产品：自动换到产品页
+    const hits = q ? products().filter(p => match(p.full, q) || match(p.n, q)) : [];
+    qHits = q && tab === 'prod' ? hits : null;
+    if (focusPid && !(qHits || products()).some(p => p.pid === focusPid)) focusPid = null;
+    if (qHits && hits.length === 1) return focusProduct(hits[0].pid, true);
+    if (qHits && hits.length) { const rs = new Set(hits.flatMap(p => p.locs.map(r => r.room)).filter(x => ROOMS[x])); if (rs.size > 1 && !both) setBoth(); else if (!both && rs.size && !rs.has(room)) setRoom([...rs][0], true); }
+    applyFocus(!!(qHits && hits.length)); renderList();
   };
   if (PHONE) $('#q').placeholder = '找产品（拼音首字母也行）';
   const SIDE_W = 0.35;   // 手机右边列表占的宽（跟 CSS #side 的 34% 加边距对上；Ted 2026-12-19：立体图至少占三分之二）
@@ -658,7 +678,7 @@
     if (tc) { const k = +tc.dataset.c; custSel = custSel === k ? null : k; sel = null; applyFocus(true); renderList(); return showInfo(); }
     const tp = e.target.closest('tr[data-p]'); if (tp) { const pid = +tp.dataset.p; return pid === focusPid ? clearFocus() : focusProduct(pid, true); }
     const tb = e.target.closest('tr[data-b]');
-    if (tb) { const r = rows.find(x => x.batch === tb.dataset.b); if (r && r.room && r.room !== room) setRoom(r.room, true); choose(tb.dataset.b, true); }
+    if (tb) { const r = rows.find(x => x.batch === tb.dataset.b); if (r && r.room && !vis(r.room)) setRoom(r.room, true); choose(tb.dataset.b, true); }
   };
   $('#focusBar').onclick = e => {
     if (e.target.id === 'clearFocus') return clearFocus();

@@ -38,7 +38,7 @@ function create(overlay) {
 
   const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setClearColor(0x000000, 0);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1.6, 0.3, 500);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1.6, 0.3, 5000);
   scene.add(new THREE.AmbientLight(0xffffff, 0.62));
   const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(-14, 30, 26); scene.add(sun);
   const fill = new THREE.DirectionalLight(0xffffff, 0.22); fill.position.set(22, 12, -12); scene.add(fill);

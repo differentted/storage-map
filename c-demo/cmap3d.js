@@ -38,7 +38,7 @@ function create(overlay) {
 
   const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setClearColor(0x000000, 0);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1.6, 0.3, 500);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1.6, 0.3, 5000);
   scene.add(new THREE.AmbientLight(0xffffff, 0.62));
   const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(-14, 30, 26); scene.add(sun);
   const fill = new THREE.DirectionalLight(0xffffff, 0.22); fill.position.set(22, 12, -12); scene.add(fill);
@@ -127,26 +127,42 @@ function create(overlay) {
     return seq;
   }
 
+  // room = '大' / '小' / 'both'（两个库并排画，大冻库在左、小冻库在右；Ted 2026-12-19：两个库都有的货要一起看到）
+  let drawn = [];
   function show(rows, room, o) {
-    o = o || {}; labelsOn = !!o.labels; roomKey = room; rowsNow = rows; clear();
+    o = o || {}; labelsOn = !!o.labels; roomKey = room; rowsNow = rows; clear(); drawn = [];
+    const keys = room === 'both' ? ['大', '小'] : [ROOM[room] ? room : '大'];
+    let ox = 0, maxH = 1, maxD = 1;
+    for (const k of keys) {
+      const h = buildRoom(rows, k, ox, keys.length === 1);
+      if (h != null) { drawn.push({ key: k, ox, R: ROOM[k] }); maxH = Math.max(maxH, h); maxD = Math.max(maxD, ROOM[k].d); }
+      ox += ROOM[k].w + 8;
+    }
+    if (!drawn.length) { dirty = true; return; }
+    const xa = drawn[0].ox, xb = drawn[drawn.length - 1].ox + drawn[drawn.length - 1].R.w;
+    frame = { cx: (xa + xb) / 2, cz: maxD / 2, cy: 0.6, sx: xb - xa + 2, sz: maxD + 2, sy: maxH };
+    select(selected && locs[selected] ? selected : null);
+    goTo(curView, true);
+  }
+  function buildRoom(rows, room, ox, single) {
     const R = ROOM[room] || ROOM['大'];
     const mine = rows.filter(r => r.room === room && r.gw != null);
-    if (!mine.length) { dirty = true; return; }
+    if (!mine.length) return null;
     const G = R.grid || [Math.min(...mine.map(r => r.gx)), Math.max(...mine.map(r => r.gx + r.gw)),
                          Math.min(...mine.map(r => r.gy)), Math.max(...mine.map(r => r.gy + r.gh))];
     const x0 = G[0], x1 = G[1], y0 = G[2], y1 = G[3];
     const sx = R.mpu * U, sz = R.mpu * U;   // 两个方向同一个比例（原来左右拉宽了）
-    gmap = { x0, y0, sx, sz };
+    if (single) gmap = { x0, y0, sx, sz };
     const pad = 1.2;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(R.w + pad * 2, R.d + pad * 2), new THREE.MeshLambertMaterial({ color: FLOOR }));
-    floor.rotation.x = -Math.PI / 2; floor.position.set(R.w / 2, 0, R.d / 2); group.add(floor);
-    const wall = []; const P = (a, b, c) => [a, b, c];
-    const D = DOOR[room] || DOOR['大'], dl = D.x - D.w / 2, dr = D.x + D.w / 2, zf = R.d + pad;
+    floor.rotation.x = -Math.PI / 2; floor.position.set(ox + R.w / 2, 0, R.d / 2); group.add(floor);
+    const wall = []; const P = (a, b, c) => [a + ox, b, c];
+    const D0 = DOOR[room] || DOOR['大'], D = { x: D0.x + ox, w: D0.w }, dl = D0.x - D0.w / 2, dr = D0.x + D0.w / 2, zf = R.d + pad;
     for (const y of [0.02, 0.35]) wall.push(P(-pad, y, -pad), P(R.w + pad, y, -pad), P(R.w + pad, y, -pad), P(R.w + pad, y, zf),
       P(R.w + pad, y, zf), P(dr, y, zf), P(dl, y, zf), P(-pad, y, zf), P(-pad, y, zf), P(-pad, y, -pad));   // 前墙在门那里断开
     {   // 门：两根门柱 + 门楣 + 半透明门板，地上一块黄色
       const dm = new THREE.MeshLambertMaterial({ color: 0xffc83d }), H = 2.2;
-      for (const x of [dl, dr - 0.25]) { const m = new THREE.Mesh(boxGeo, dm); m.scale.set(0.25, H, 0.25); m.position.set(x + 0.125, H / 2, zf); group.add(m); }
+      for (const x of [dl + ox, dr + ox - 0.25]) { const m = new THREE.Mesh(boxGeo, dm); m.scale.set(0.25, H, 0.25); m.position.set(x + 0.125, H / 2, zf); group.add(m); }
       const top = new THREE.Mesh(boxGeo, dm); top.scale.set(D.w, 0.25, 0.25); top.position.set(D.x, H, zf); group.add(top);
       const pan = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0xffe28a, transparent: true, opacity: 0.25, depthWrite: false }));
       pan.scale.set(D.w - 0.5, H - 0.1, 0.05); pan.position.set(D.x, H / 2, zf); group.add(pan);
@@ -157,7 +173,7 @@ function create(overlay) {
     group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc0d8ee, transparent: true, opacity: 0.8 })));
     let maxH = 1;
     for (const r of mine) {
-      const fx = (r.gx - x0) * sx + GAP / 2, fz = (r.gy - y0) * sz + GAP / 2;
+      const fx = ox + (r.gx - x0) * sx + GAP / 2, fz = (r.gy - y0) * sz + GAP / 2;
       const fw = Math.max(0.5, r.gw * sx - GAP), fd = Math.max(0.5, r.gh * sz - GAP);
       const seq = boxesOf(r), n = Math.ceil(seq.length / PER_STACK);
       const loc = locs[r.batch] = { r, x: fx, z: fz, w: fw, d: fd, top: 0, meshes: [] };
@@ -188,9 +204,7 @@ function create(overlay) {
       }
       maxH = Math.max(maxH, loc.top);
     }
-    frame = { cx: R.w / 2, cz: R.d / 2, cy: 0.6, sx: R.w + 2, sz: R.d + 2, sy: maxH };
-    select(selected && locs[selected] ? selected : null);
-    goTo(curView, true);
+    return maxH;
   }
 
   function paint() {
@@ -329,13 +343,15 @@ function create(overlay) {
   function drawOverlay() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     octx.setTransform(dpr, 0, 0, dpr, 0, 0); octx.clearRect(0, 0, W, H);
-    const R = ROOM[roomKey] || ROOM['大'];
+    const d0 = drawn[0] || { key: '大', ox: 0, R: ROOM['大'] }, R = d0.R;
     // 字体大小跟着放大缩小走
-    const a = proj(0, 0, R.d / 2), b = proj(R.w, 0, R.d / 2), pxPerUnit = Math.hypot(a[0] - b[0], a[1] - b[1]) / R.w;
+    const a = proj(d0.ox, 0, R.d / 2), b = proj(d0.ox + R.w, 0, R.d / 2), pxPerUnit = Math.hypot(a[0] - b[0], a[1] - b[1]) / R.w;
     const fs = Math.max(9, Math.min(14, Math.round(pxPerUnit * 0.62)));
-    chip(proj(R.w / 2, 0.05, -4), roomKey === '大' ? '大冻库（照手写原图排）' : '小冻库（照手写原图排）', 'rgba(18,48,92,0.95)', '#cfe3ff', 11);
-    const D = DOOR[roomKey] || DOOR['大'];
-    chip(proj(D.x, 0.05, R.d + 6), '↑ 冻库门', 'rgba(255,200,61,0.96)', '#3a2a00', 13);
+    for (const dr of drawn) {   // 每个冻库写库名、门（两个库一起时各写各的）
+      chip(proj(dr.ox + dr.R.w / 2, 0.05, -4), dr.key === '大' ? (drawn.length > 1 ? '大冻库' : '大冻库（照手写原图排）') : (drawn.length > 1 ? '小冻库' : '小冻库（照手写原图排）'), 'rgba(18,48,92,0.95)', '#cfe3ff', 11);
+      const D = DOOR[dr.key] || DOOR['大'];
+      chip(proj(dr.ox + D.x, 0.05, dr.R.d + 6), '↑ 冻库门', 'rgba(255,200,61,0.96)', '#3a2a00', 13);
+    }
     {   // 名字（Ted 2026-12-18：字太多不好看）：平时只写找到的产品位置、鼠标指着的；点「显示名字」才全写
       const placed = [], list = Object.values(locs).sort((p, q) => (tags ? (tags[q.r.batch] ? 1 : 0) - (tags[p.r.batch] ? 1 : 0) : 0) || (q.z + q.d) - (p.z + p.d));
       for (const L of list) {
