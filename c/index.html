@@ -9,7 +9,7 @@
   main { padding:10px 12px; }
   .hint { color:#666; }
 </style>
-<script src="data.js?t=20261219142845"></script>
+<script src="data.js?t=20261219143523"></script>
 <script src="pinyin.js"></script>
 </head>
 <body>
@@ -71,9 +71,12 @@
   #cmap .confirm #okMv { background:#1d8a3e; color:#fff; border:1px solid #146b2f; }
   #cmap .confirm #noMv { background:#fff; color:#1f2d3d; border:1px solid #888; }
   #cmap .pending { background:#ffe08a; border:2px dashed #b88a00; padding:6px 8px; border-radius:6px; margin-top:6px; font-weight:bold; }
-  #cmap .ctl { position:absolute; right:10px; bottom:10px; z-index:3; display:grid; grid-template-columns:repeat(3, 34px); gap:3px; background:rgba(255,255,255,.92); border-radius:8px; padding:4px; }
-  #cmap .ctl button { height:30px; font:inherit; font-size:14px; font-weight:bold; border:1px solid #9aa3ad; background:#fff; border-radius:5px; cursor:pointer; padding:0; color:#1f2d3d; }
-  #cmap .ctl .reset { background:#1f2d3d; color:#fff; font-size:12px; }
+  /* 转动按钮：半透明，不挡图（Ted 2026-12-19） */
+  #cmap .ctl { position:absolute; right:8px; bottom:8px; z-index:3; display:grid; grid-template-columns:repeat(3, 34px); gap:4px; background:transparent; padding:0; }
+  #cmap .ctl button { height:30px; font:inherit; font-size:14px; font-weight:bold; border:1px solid rgba(255,255,255,.45); background:rgba(255,255,255,.16); border-radius:8px; cursor:pointer; padding:0; color:rgba(255,255,255,.92);
+    backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px); box-shadow:0 1px 3px rgba(0,0,0,.25); text-shadow:0 1px 2px rgba(0,0,0,.5); }
+  #cmap .ctl button:active { background:rgba(255,255,255,.45); }
+  #cmap .ctl .reset { background:rgba(255,255,255,.28); font-size:12px; }
   #cmap .ctl [data-rot="down"] { grid-column:2; }
   /* 右边一栏 */
   #cmap #side { display:flex; flex-direction:column; min-height:0; padding:8px; }
@@ -104,7 +107,31 @@
   #cmap .mv { margin-top:3px; font-size:12px; }
   #cmap .mv input { width:52px; font:inherit; font-size:12px; padding:1px 4px; }
   #cmap .mv button { font:inherit; font-size:12px; padding:1px 8px; border:1px solid #b88a00; background:#fff4d6; color:#1f2d3d; border-radius:4px; cursor:pointer; }
-  @media (max-width: 1000px) { #cmap .wrap { grid-template-columns:1fr; height:auto; } #cmap .cvwrap { height:60vh; } #cmap #side { height:70vh; } }
+  /* 窄屏、手机也是左图右表（Ted 2026-12-19：列表在图下面拣货不方便），一屏看完，列表自己滚 */
+  @media (max-width: 1000px) {
+    #cmap .wrap { grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); gap:6px; height:calc(100vh - 110px); height:calc(100dvh - 110px); min-height:460px; }
+  }
+  @media (max-width: 700px) {
+    main:has(#cmap) { padding:6px; }
+    #cmap { font-size:12px; }
+    #cmap h1 { font-size:16px !important; } #cmap h1 .hint { display:none; }
+    #cmap .card { padding:5px; }
+    #cmap .legend { display:none; }
+    #cmap .bar { gap:3px; margin-bottom:4px; }
+    #cmap .bar button, #cmap .bar input, #cmap .pickday select { font-size:12px; padding:2px 6px; }
+    #cmap .bar .room { font-size:13px; padding:3px 8px; }
+    #cmap [data-view], #cmap #btnLabels { display:none; }
+    #cmap #side { padding:4px; }
+    #cmap #q { font-size:13px; padding:4px 6px; }
+    #cmap .tabs { gap:2px; margin-top:4px; flex-wrap:wrap; } #cmap .tabs button { flex:1 0 45%; font-size:12px; padding:4px 1px; border-radius:5px; }
+    #cmap table { font-size:12px; } #cmap th, #cmap td { padding:3px 3px; }
+    #cmap .hint { font-size:11px; }
+    #cmap td.no { font-size:15px; width:24px; }
+    #cmap .pmode button { font-size:11px; padding:3px 5px; }
+    #cmap .srcbar { font-size:11px; padding:3px 5px; }
+    #cmap .stop { padding:5px; } #cmap .stop .nm { font-size:13px; } #cmap a.nav { font-size:12px; padding:5px 7px; }
+    #cmap .ctl { grid-template-columns:repeat(3, 28px); gap:3px; } #cmap .ctl button { height:26px; font-size:12px; }
+  }
 </style>
 
 <div id="cmap" class="ro">
@@ -124,7 +151,7 @@
         <span style="width:8px"></span>
         <span class="editonly">看哪天的出入：<input type="date" id="day" value=""><button id="today">今天</button></span>
         <span style="flex:1"></span>
-        <span class="hint">更新时间：<span id="genAt">19/12 14:28</span></span>
+        <span class="hint">更新时间：<span id="genAt">19/12 14:35</span></span>
         <button id="btnSite" class="editonly" title="把现在的 C 仓库存和位置传到网上，JACK 用微信点链接就能看（只能看、不能改）">📤 给 JACK 的网页</button>
         <button id="btnEdit" class="editonly">✋ 调整摆放</button>
       </div>
@@ -160,7 +187,7 @@
       <div id="focusBar"></div>
       <div id="infoBox"></div>
       <div class="tabs">
-        <button data-tab="prod" class="on">产品</button><button data-tab="loc">位置</button><button data-tab="log" class="editonly">挪动记录</button><button data-tab="pick" id="tabPick" style="display:none">🚚 拣货</button><button data-tab="route" id="tabRoute" style="display:none">🗺 送货路线</button>
+        <button data-tab="prod" class="on">产品</button><button data-tab="loc">位置</button><button data-tab="log" class="editonly">挪动记录</button><button data-tab="pick" id="tabPick" style="display:none">🚚拣货</button><button data-tab="route" id="tabRoute" style="display:none">🗺路线</button>
       </div>
       <div class="list" id="list"></div>
     </div>
@@ -330,7 +357,7 @@
         if (custSel != null && c.k !== custSel) continue;
         for (const i of c.items) {
           const r = rows.find(z => z.batch === i.batch); if (!r || r.room !== room) continue;
-          const s = `${c.no} ${c.name.slice(0, 8)} ${i.short}${fmt(i.boxes)}箱`;
+          const s = `${c.no} ${i.short} ${fmt(i.boxes)}箱`;   // 选了哪家列表上看得到，图上不再写店名（手机上太长）
           t[i.batch] = t[i.batch] ? t[i.batch] + '；' + s : s;
         }
       }
@@ -352,7 +379,7 @@
   }
   function modeBar() {
     const b = (m, t) => `<button data-pm="${m}" class="${pickMode === m ? 'on' : ''}">${t}</button>`;
-    return `<div class="pmode">${b('cust', '按客户（先送的先拿）')}${b('door', '按离门远近')}${b('prod', '按产品')}</div>`;
+    return `<div class="pmode">${b('cust', '按客户')}${b('door', '按离门')}${b('prod', '按产品')}</div>`;
   }
   function otherRows(list, withCust) {
     let h = '';
@@ -360,16 +387,17 @@
     return h;
   }
   function custHtml() {
-    const di = doorIdx(), sideOf = b => { const o = order.find(x => x.batch === b); return o ? o.side + (o.dist != null ? '，离门约 ' + o.dist + ' 米' : '') : '没放位置'; };
-    let h = '<table><tr><th>送货</th><th>位置</th><th>拿什么</th><th class="n">箱数</th></tr>', tot = 0, nOther = 0;
+    // 两栏（2026-12-19 Ted：手机上图在左、表在右，栏太多挤不下）：「拿什么 + 在哪」、箱数
+    const di = doorIdx(), sideOf = b => { const o = order.find(x => x.batch === b); return o ? (o.side === '没放位置' ? o.side : o.side.replace('进门', '').replace('手边', '手')) + (o.dist != null ? ' · ' + o.dist + ' 米' : '') : '没放位置'; };
+    let h = '<table><tr><th>先送先拿</th><th class="n">箱</th></tr>', tot = 0, nOther = 0;
     for (const c of custList()) {
       const n = c.items.reduce((a, i) => a + i.boxes, 0); tot += n; nOther += c.other.length;
-      h += `<tr class="cust${custSel === c.k ? ' sel' : ''}" data-c="${c.k}"><td class="no" style="color:inherit">${c.no}</td><td colspan="2">${esc(c.name)}<div class="hint">${esc(c.addr || c.why || '')}</div></td><td class="n">${fmt(n)}</td></tr>`;
+      h += `<tr class="cust${custSel === c.k ? ' sel' : ''}" data-c="${c.k}"><td><span style="font-size:15px">${c.no}</span> ${esc(c.name)}<div class="hint">${esc(c.addr || c.why || '')}</div></td><td class="n">${fmt(n)}</td></tr>`;
       const its = c.items.slice().sort((a, b) => (di[a.batch] ?? 999) - (di[b.batch] ?? 999));
-      for (const i of its) h += `<tr data-b="${esc(i.batch)}" class="${i.batch === sel ? 'sel' : ''}"><td></td><td><b>${esc(i.batch)}</b><div class="hint">${esc(sideOf(i.batch))}</div></td><td>${esc(i.short)}</td><td class="n"><b>${fmt(i.boxes)}</b></td></tr>`;
-      for (const o of c.other) h += `<tr style="background:#fffaf0"><td></td><td class="hint">${esc(o.where === '—' ? '不在 C 仓位置上' : o.where)}</td><td>${esc(o.name)}${o.why ? `<div class="hint">${esc(o.why)}</div>` : ''}</td><td class="n">${esc(o.qty)}</td></tr>`;
+      for (const i of its) h += `<tr data-b="${esc(i.batch)}" class="${i.batch === sel ? 'sel' : ''}"><td style="padding-left:12px"><b>${esc(i.short)}</b><div class="hint">${esc(i.batch)} · ${esc(sideOf(i.batch))}</div></td><td class="n"><b>${fmt(i.boxes)}</b></td></tr>`;
+      for (const o of c.other) h += `<tr style="background:#fffaf0"><td style="padding-left:12px">${esc(o.name)}<div class="hint">${esc(o.where === '—' ? '不在 C 仓位置上' : o.where)}${o.why ? ' · ' + esc(o.why) : ''}</div></td><td class="n">${esc(o.qty)}</td></tr>`;
     }
-    h += `<tr class="total"><td></td><td>合计 ${custList().length} 家</td><td>${nOther ? `另有 ${nOther} 行不在 C 仓位置上` : ''}</td><td class="n">${fmt(tot)}</td></tr></table>`;
+    h += `<tr class="total"><td>合计 ${custList().length} 家${nOther ? `（另有 ${nOther} 行不在 C 仓位置上）` : ''}</td><td class="n">${fmt(tot)}</td></tr></table>`;
     if (!custList().length) h += '<div class="hint" style="padding:6px">这天还没有单</div>';
     h += '<div class="hint" style="padding:6px">点客户那一行：图上只亮这家的货；再点一下全部亮。黄底的行不在 C 仓位置上拿（S/B/A、C 仓不够、样品、要拆箱的）。</div>';
     return h;
