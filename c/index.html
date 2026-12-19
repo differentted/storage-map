@@ -9,7 +9,7 @@
   main { padding:10px 12px; }
   .hint { color:#666; }
 </style>
-<script src="data.js?t=20261219141525"></script>
+<script src="data.js?t=20261219142518"></script>
 <script src="pinyin.js"></script>
 </head>
 <body>
@@ -124,7 +124,7 @@
         <span style="width:8px"></span>
         <span class="editonly">看哪天的出入：<input type="date" id="day" value=""><button id="today">今天</button></span>
         <span style="flex:1"></span>
-        <span class="hint">更新时间：<span id="genAt">19/12 14:15</span></span>
+        <span class="hint">更新时间：<span id="genAt">19/12 14:25</span></span>
         <button id="btnSite" class="editonly" title="把现在的 C 仓库存和位置传到网上，JACK 用微信点链接就能看（只能看、不能改）">📤 给 JACK 的网页</button>
         <button id="btnEdit" class="editonly">✋ 调整摆放</button>
       </div>
@@ -400,7 +400,7 @@
     let h = srcBar();
     if (!R) return h + '<div class="hint" style="padding:8px">送货路线还没排出来（路线程序没跑成），先按拣货单拿货。</div>';
     h += `<div style="font-size:16px;font-weight:bold;color:#0b5394">${dayText(pick.day)} 送货顺序</div>` +
-         `<div class="hint">从 ${esc(R.depot.label)} 出发${R.back ? '，送完回 ' + esc(R.depot.label) : ''} · 排好 ${stops.length} 家 · 全程约 ${R.total_km} 公里 · 排于 ${esc(R.generated || '')}</div>`;
+         `<div class="hint">排好 ${stops.length} 家 · 全程约 ${R.total_km} 公里 · 排于 ${esc(R.generated || '')}</div>`;
     if (R.method && String(R.method).indexOf('直线') >= 0) h += '<div class="hint" style="color:#b35c00">这次是按直线距离估的顺序，可能不是最顺路</div>';
     for (let i = 0; i < stops.length; i += 9) {   // 谷歌地图一次最多 9 个经过点
       const seg = stops.slice(i, i + 9), last = seg[seg.length - 1];
@@ -412,7 +412,7 @@
            `<div class="ad">${esc(c.addr)}${c.km ? ` · 离上一站约 ${c.km} 公里` : ''}</div><div class="hint">${what || '—'}</div>` +
            `<a class="nav" target="_blank" rel="noopener" href="${gdir(c.addr)}">导航去这家</a><a class="nav ghost" href="#" data-pc="${c.k}">看要拿的货</a></div>`;
     }
-    if (R.back && stops.length) h += `<a class="nav ghost" target="_blank" rel="noopener" href="${gdir(R.depot.nav)}">送完了：导航回 ${esc(R.depot.label)}</a>`;
+    if (R.back && stops.length) h += `<a class="nav ghost" target="_blank" rel="noopener" href="${gdir(R.depot.nav)}">送完了：导航回仓库</a>`;   // 出发点默认 Condell Park，网页上不写出来（Ted 2026-12-19）
     if (miss.length) {
       h += `<div style="margin-top:10px;font-weight:bold;color:#b33">没排进顺序的（${miss.length} 家，问老板地址）</div>`;
       for (const c of miss) h += `<div class="stop miss"><span class="nm">${esc(c.name)}</span><div class="ad">${esc(c.addr || '没有地址')} · ${esc(c.why)}</div>` +
