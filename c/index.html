@@ -9,7 +9,7 @@
   main { padding:10px 12px; }
   .hint { color:#666; }
 </style>
-<script src="data.js?t=20261219021256"></script>
+<script src="data.js?t=20261219123313"></script>
 <script src="pinyin.js"></script>
 </head>
 <body>
@@ -42,6 +42,13 @@
   #cmap .msg { margin-top:4px; font-weight:bold; }
   #cmap .msg.ok { color:#1d6b35; } #cmap .msg.err { color:#c0392b; }
   #cmap .pending button { font:inherit; font-size:12px; margin-left:6px; color:#1f2d3d; background:#fff; border:1px solid #886; border-radius:4px; cursor:pointer; }
+  #cmap .pickday { display:inline-flex; align-items:center; gap:4px; background:#fff1e6; border:1px solid #e0661a; border-radius:6px; padding:2px 6px; font-weight:bold; color:#8a3300; }
+  #cmap .pickday select { font:inherit; font-size:14px; padding:3px 4px; border:1px solid #e0661a; border-radius:4px; color:#1f2d3d; }
+  #cmap .pickday.on { background:#d64800; color:#fff; }
+  #cmap .tabs #tabPick { color:#8a3300; font-weight:bold; }
+  #cmap .tabs #tabPick.on { background:#d64800; color:#fff; border-color:#d64800; }
+  #cmap tr.room-h td { background:#eef1f5; font-weight:bold; color:#1f2d3d; }
+  #cmap td.no { font-size:18px; font-weight:bold; color:#d64800; text-align:center; width:42px; }
   #cmap .confirm { background:#fff; border:3px solid #d35400; padding:8px 10px; border-radius:8px; margin-top:6px; font-size:15px; font-weight:bold; color:#7a2e00; }
   #cmap .confirm button { font:inherit; font-size:15px; padding:5px 14px; margin-left:8px; border-radius:6px; cursor:pointer; }
   #cmap .confirm #okMv { background:#1d8a3e; color:#fff; border:1px solid #146b2f; }
@@ -96,9 +103,11 @@
         <button data-view="top">俯视</button><button data-view="side">侧面</button>
         <button id="btnLabels" title="平时只写找到的、鼠标指着的；点了每个位置都写名字">显示全部名字</button>
         <span style="width:8px"></span>
+        <span class="pickday" id="pickWrap" title="选一个送货日：亮出这天要拿的货在哪，按离门远近编好顺序（先右手、再左手，从门口往里）">🚚 送货日：<select id="pickDay"><option value="">不看，只看库存</option></select></span>
+        <span style="width:8px"></span>
         <span class="editonly">看哪天的出入：<input type="date" id="day" value=""><button id="today">今天</button></span>
         <span style="flex:1"></span>
-        <span class="hint">更新时间：19/12 02:12</span>
+        <span class="hint">更新时间：19/12 12:33</span>
         <button id="btnSite" class="editonly" title="把现在的 C 仓库存和位置传到网上，JACK 用微信点链接就能看（只能看、不能改）">📤 给 JACK 的网页</button>
         <button id="btnEdit" class="editonly">✋ 调整摆放</button>
       </div>
@@ -134,7 +143,7 @@
       <div id="focusBar"></div>
       <div id="infoBox"></div>
       <div class="tabs">
-        <button data-tab="prod" class="on">产品</button><button data-tab="loc">位置</button><button data-tab="log" class="editonly">挪动记录</button>
+        <button data-tab="prod" class="on">产品</button><button data-tab="loc">位置</button><button data-tab="log" class="editonly">挪动记录</button><button data-tab="pick" id="tabPick" style="display:none">🚚 拣货顺序</button>
       </div>
       <div class="list" id="list"></div>
     </div>
@@ -143,12 +152,13 @@
 
 <script src="../vendor/three-r128/three.min.js"></script>
 <script src="../vendor/three-r128/OrbitControls.js"></script>
-<script src="cmap3d.js?v=20261218o"></script>
+<script src="cmap3d.js?v=20261219b"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const ROOMS = { '大': '大冻库', '小': '小冻库' };
   let room = '大', rows = [], log = [], sel = null, labels = false, tab = 'prod', both = false, focusPid = null, editing = false, pending = null;
+  let pick = null, order = [];   // 送货日拣货（Ted 2026-12-19）：这天要拿的；order = 按离门远近排好的位置
   const v = CMap3D.create($('#cv'));
   const fmt = n => (Math.round(n * 10) / 10).toLocaleString();
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -179,6 +189,7 @@
 
   function draw() {
     if (v) v.show(rows, room, { labels });
+    if (pick) makeOrder();   // 挪过位置，顺序跟着重排
     applyFocus(false);
     if (v && sel) v.select(sel);
     renderList(); showInfo();
@@ -214,6 +225,24 @@
       }
       h += `<tr class="total"><td>合计 ${list.length} 种${q ? '（搜到的）' : ''}</td><td class="n">${fmt(T.all)}</td><td class="n">${fmt(T.hd)}</td><td class="n">${fmt(T.all - T.hd)}</td></tr></table>`;
       $('#list').innerHTML = h;
+    } else if (tab === 'pick') {   // 拣货顺序：从门口往里，先右手再左手
+      if (!pick) { $('#list').innerHTML = '<div class="hint" style="padding:8px">先在上面「🚚 送货日」选一天</div>'; return; }
+      let h = '<table><tr><th>顺序</th><th>位置</th><th>拿什么</th><th class="n">箱数</th></tr>', tot = 0, curR = '';
+      for (const o of order) {
+        if (o.room !== curR) { curR = o.room; h += `<tr class="room-h"><td colspan="4">${esc(ROOMS[o.room] || '没放位置')}（进门站着往里看）</td></tr>`; }
+        const n = o.items.reduce((a, i) => a + i.boxes, 0); tot += n;
+        h += `<tr data-b="${esc(o.batch)}" class="${o.batch === sel ? 'sel' : ''}"><td class="no">${o.no}</td><td><b>${esc(o.batch)}</b><div class="hint">${o.side}${o.dist != null ? '，离门约 ' + o.dist + ' 米' : ''}</div></td>` +
+             `<td>${o.items.map(i => `${esc(i.short)} <b>${fmt(i.boxes)}</b> 箱${i.customers && i.customers.length ? `<div class="hint">给 ${i.customers.map(c => esc(c[0]) + ' ' + fmt(c[1])).join('、')}</div>` : ''}`).join('<br>')}</td>` +
+             `<td class="n"><b>${fmt(n)}</b></td></tr>`;
+      }
+      h += `<tr class="total"><td></td><td>合计 ${order.length} 个位置</td><td>${pick.picks.length} 样</td><td class="n">${fmt(tot)}</td></tr></table>`;
+      if (!order.length) h += '<div class="hint" style="padding:6px">这天 C 仓没有预扣的货（JACK 的单还没进来，或者已经正式扣完了）</div>';
+      if (pick.other && pick.other.length) {
+        h += '<div style="margin-top:10px;font-weight:bold;color:#8a3300">不在 C 仓位置上拿的（别漏了）</div><table><tr><th>在哪</th><th>什么</th><th class="n">多少</th><th>说明</th></tr>';
+        for (const o of pick.other) h += `<tr><td>${esc(o.where)}</td><td>${esc(o.name)}${o.customer ? `<div class="hint">给 ${esc(o.customer)}</div>` : ''}</td><td class="n">${esc(o.qty)}</td><td class="hint">${esc(o.why)}</td></tr>`;
+        h += `<tr class="total"><td>合计</td><td>${pick.other.length} 行</td><td></td><td></td></tr></table>`;
+      }
+      $('#list').innerHTML = h;
     } else if (tab === 'loc') {
       const mine = rows.filter(r => (both ? !!r.room : r.room === room) && (match(r.batch, q) || r.items.some(i => match(i.name, q) || match(i.short, q)) || (r.extras || []).some(e => match(e.name, q))));
       let h = `<table><tr><th>位置（${both ? '两个库' : ROOMS[room]}）</th><th>有什么</th><th class="n">在库</th><th class="n">预扣</th><th class="n">可卖</th></tr>`, tb = 0, th = 0;
@@ -245,6 +274,8 @@
   }
   function applyFocus(move) {
     const bar = $('#focusBar');
+    if (v) v.setTags(pickTags());
+    if (!focusPid && pick && v) { const here = order.filter(o => o.room === room).map(o => o.batch); v.highlight(here.length ? here : null); if (move && here.length) v.fitTo(here); bar.style.display = 'none'; return; }
     if (!focusPid || !v) { if (v) v.highlight(null); bar.style.display = 'none'; return; }
     const p = products().find(x => x.pid === focusPid);
     if (!p) { focusPid = null; v.highlight(null); bar.style.display = 'none'; return; }
@@ -257,6 +288,57 @@
       `<button id="clearFocus">全部显示</button>`;
   }
   function clearFocus() { focusPid = null; applyFocus(); renderList(); }
+
+  // ---- 送货日拣货 ----
+  const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+  const WK = '日一二三四五六';
+  function dayText(d) { const t = new Date(d + 'T00:00:00'); return `${t.getDate()}/${t.getMonth() + 1}（周${WK[t.getDay()]}）`; }
+  function pickTags() {
+    if (!pick) return null;
+    const t = {}; for (const o of order) if (o.room === room) t[o.batch] = `${o.no} ${o.items.map(i => i.short + ' ' + fmt(i.boxes) + '箱').join('、')}`;
+    return t;
+  }
+  function makeOrder() {   // 从门口往里：每 1.5 米一排，同一排先右手、再左手（进门站着往里看）；先大冻库再小冻库
+    const by = {};
+    for (const x of pick.picks) (by[x.batch] = by[x.batch] || []).push(x);
+    const list = Object.keys(by).map(b => {
+      const r = rows.find(z => z.batch === b) || {}, R = CMap3D.ROOM[r.room], D = CMap3D.DOOR[r.room];
+      let depth = 1e9, right = 0;
+      if (R && r.gx != null) {
+        const k = R.mpu * CMap3D.U, xm = (r.gx + r.gw / 2 - R.grid[0]) * k, zn = (r.gy + r.gh - R.grid[2]) * k;
+        depth = Math.max(0, R.d - zn); right = xm >= D.x ? 1 : 0;
+      }
+      return { batch: b, room: r.room || '', items: by[b], depth, right };
+    });
+    const RO = { '大': 0, '小': 1, '': 2 };
+    list.sort((a, b) => RO[a.room] - RO[b.room] || Math.floor(a.depth / 15) - Math.floor(b.depth / 15) || b.right - a.right || a.depth - b.depth);
+    order = list.map((o, i) => Object.assign(o, { no: CIRC[i] || String(i + 1), side: o.depth > 1e8 ? '没放位置' : (o.right ? '进门右手边' : '进门左手边'),
+                                                    dist: o.depth > 1e8 ? null : Math.round(o.depth / CMap3D.U * 10) / 10 }));
+  }
+  function setPick(day) {
+    const done = p => {
+      pick = p; order = []; if (pick) makeOrder();
+      $('#pickWrap').classList.toggle('on', !!pick); $('#tabPick').style.display = pick ? '' : 'none';
+      focusPid = null; sel = null;
+      if (pick) { if (order.length && !order.some(o => o.room === room) && ROOMS[order[0].room]) { both = false; setRoom(order[0].room, true); } tab = 'pick'; }
+      else if (tab === 'pick') tab = 'prod';
+      $$('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
+      applyFocus(true); renderList(); showInfo();
+    };
+    if (!day) return done(null);
+    if (window.CMAP_DATA) return done((window.CMAP_DATA.picks || {})[day] || null);
+    fetch('/api/c-map/pick?day=' + encodeURIComponent(day)).then(r => r.json()).then(d => done(d.pick));
+  }
+  function loadPickDays() {
+    const fill = days => {
+      const s = $('#pickDay'), cur = s.value;
+      s.innerHTML = '<option value="">不看，只看库存</option>' + days.map(d => `<option value="${d}">${dayText(d)}</option>`).join('');
+      if (days.includes(cur)) s.value = cur;
+      if (!days.length) s.innerHTML += '<option value="" disabled>（还没有开好的单）</option>';
+    };
+    if (window.CMAP_DATA) return fill(Object.keys(window.CMAP_DATA.picks || {}).sort());
+    fetch('/api/c-map/pick').then(r => r.json()).then(d => fill(d.days || [])).catch(() => {});
+  }
 
   // ---- 选中的位置 ----
   function showInfo() {
@@ -318,6 +400,7 @@
   });
   $$('[data-view]').forEach(b => b.onclick = () => { if (editing && b.dataset.view !== 'top') return say('调整摆放时只用俯视（拖得准）；先点「退出调整」再换视角'); $$('[data-view]').forEach(x => x.classList.toggle('on', x === b)); v && v.setView(b.dataset.view); });
   $$('[data-rot]').forEach(b => b.onclick = () => v && v.nudge(b.dataset.rot));
+  $('#pickDay').onchange = e => setPick(e.target.value);
   $('#btnLabels').onclick = e => { labels = !labels; e.target.classList.toggle('on', labels); draw(); };
   $('#day').onchange = () => load();
   $('#today').onclick = () => { $('#day').value = ''; load(); };
@@ -386,8 +469,8 @@
       if (b && focusPid && !rows.find(r => r.batch === b).items.some(i => i.product_id === focusPid)) clearFocus();
     });
   }
-  window.__cmap = { get rows() { return rows; }, choose, v, focusProduct };
-  load();
+  window.__cmap = { get rows() { return rows; }, choose, v, focusProduct, setPick, get order() { return order; } };
+  load().then(loadPickDays);
 })();
 </script>
 </main>

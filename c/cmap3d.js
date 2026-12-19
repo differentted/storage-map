@@ -88,6 +88,7 @@ function create(overlay) {
   let group = new THREE.Group(); scene.add(group);
   let pickables = [], locs = {}, roomKey = '大', rowsNow = [], labelsOn = true, selected = null, dirty = true, anim = null, W = 0, H = 0;
   let hl = null, gmap = { x0: 0, y0: 0, sx: 1, sz: 1 }, edit = false, drag = null, hover = null;
+  let tags = null;   // 送货日拣货：{位置: '③ 陈村粉 9箱'}，这些位置一定写（橙色），别的只在鼠标指着时写（2026-12-19）
 
   function clear() {
     scene.remove(group); group.traverse(o => { if (o.geometry && o.geometry !== boxGeo && o.geometry !== edgeGeo && !Object.values(layerGeo).includes(o.geometry)) o.geometry.dispose(); });
@@ -333,10 +334,17 @@ function create(overlay) {
     const D = DOOR[roomKey] || DOOR['大'];
     chip(proj(D.x, 0.05, R.d + 6), '↑ 冻库门', 'rgba(255,200,61,0.96)', '#3a2a00', 13);
     {   // 名字（Ted 2026-12-18：字太多不好看）：平时只写找到的产品位置、鼠标指着的；点「显示名字」才全写
-      const placed = [], list = Object.values(locs).sort((p, q) => (q.z + q.d) - (p.z + p.d));
+      const placed = [], list = Object.values(locs).sort((p, q) => (tags ? (tags[q.r.batch] ? 1 : 0) - (tags[p.r.batch] ? 1 : 0) : 0) || (q.z + q.d) - (p.z + p.d));
       for (const L of list) {
         const b = L.r.batch;
         if (b === selected) continue;   // 选中的有大框
+        if (tags && tags[b]) {   // 要拿的：一定写；跟别的字叠住就往上挪开
+          const p = proj(L.x + L.w / 2, L.top + 0.05, L.z + L.d / 2); octx.font = `bold ${fs + 1}px "Microsoft YaHei",sans-serif`;
+          const w = octx.measureText(tags[b]).width + 10, h = fs + 8;
+          for (let k = 0; k < 8; k++) { const bx = [p[0] - w / 2, p[1] - h / 2, w, h]; if (!placed.some(q => bx[0] < q[0] + q[2] && q[0] < bx[0] + bx[2] && bx[1] < q[1] + q[3] && q[1] < bx[1] + bx[3])) break; p[1] -= h + 3; }
+          const c = chip(p, tags[b], 'rgba(214,72,0,0.96)', '#fff', fs + 1, '#fff'); if (c) placed.push(c); continue;
+        }
+        if (tags && b !== hover) continue;
         if (!(labelsOn ? (!hl || hl.has(b)) : ((hl && hl.has(b)) || b === hover))) continue;
         const r = L.r, todo = r.items.some(i => (i.tags || []).includes('要处理')), out = r.items.some(i => i.out_today > 0), hold = r.items.some(i => i.held > 0);
         const p = proj(L.x + L.w / 2, L.top + 0.05, L.z + L.d / 2);
@@ -352,7 +360,7 @@ function create(overlay) {
     if (selected && locs[selected]) {
       const L = locs[selected], tp = proj(L.x + L.w / 2, L.top, L.z + L.d / 2);
       if (tp[2]) {
-        const lines = [selected + (L.r.label ? '' : ''), labelOf(L.r)];
+        const lines = [selected + (tags && tags[selected] ? '　要拿：' + tags[selected] : ''), labelOf(L.r)];
         octx.font = 'bold 16px "Microsoft YaHei",sans-serif'; const w1 = octx.measureText(lines[0]).width;
         octx.font = '14px "Microsoft YaHei",sans-serif'; const bw = Math.min(W - 12, Math.max(w1, octx.measureText(lines[1]).width) + 24), bh = 52;
         const bx = Math.max(6, Math.min(W - bw - 6, tp[0] - bw / 2)), by = Math.max(6, tp[1] - 64 - bh);
@@ -387,7 +395,7 @@ function create(overlay) {
     if (changed || dirty) { renderer.render(scene, camera); drawOverlay(); dirty = false; }
   })();
   return { show, select, pickAt, nudge, focusOn, setView: v => goTo(v), resize, render: () => { dirty = true; }, gl,
-           highlight, fitTo, setEdit, dragStart, dragMove, dragEnd, gridAt, get dragging() { return !!drag; }, hover: setHover };
+           highlight, fitTo, setEdit, setTags: t => { tags = t && Object.keys(t).length ? t : null; dirty = true; }, dragStart, dragMove, dragEnd, gridAt, get dragging() { return !!drag; }, hover: setHover };
 }
-window.CMap3D = { create, PER_STACK, CARTON, C_OUT, C_IN, C_TODO, C_EXTRA, C_SEL };
+window.CMap3D = { create, ROOM, DOOR, U, PER_STACK, CARTON, C_OUT, C_IN, C_TODO, C_EXTRA, C_SEL };
 })();
