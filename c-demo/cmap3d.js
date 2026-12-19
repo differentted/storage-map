@@ -275,9 +275,11 @@ function create(overlay) {
   }
   function goTo(view, instant) {
     curView = view || curView; const { p, t } = cameraFor(curView);
+    fitDist = p.distanceTo(t); controls.maxDistance = fitDist * 1.5;   // 最多缩到整个冻库的 2/3 大，不会缩到看不见（Ted 2026-12-19）
     if (instant) { camera.position.copy(p); controls.target.copy(t); controls.update(); anim = null; dirty = true; return; }
     anim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: p, t1: t, start: performance.now(), dur: 520 };
   }
+  let fitDist = 120;
   function nudge(k) {
     if (k === 'reset') return goTo('default');
     const off = camera.position.clone().sub(controls.target), sph = new THREE.Spherical().setFromVector3(off);
@@ -288,7 +290,7 @@ function create(overlay) {
   }
   function focusOn(b) {
     const L = locs[b]; if (!L) return;
-    const off = camera.position.clone().sub(controls.target).setLength(75);   // 约 7.5 米外，看得到旁边
+    const off = camera.position.clone().sub(controls.target).setLength(Math.max(75, fitDist * 0.6));   // 不要贴太近（Ted 2026-12-19：点了变太大看不到）
     const t = new THREE.Vector3(L.x + L.w / 2, L.top / 2, L.z + L.d / 2);
     anim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: t.clone().add(off), t1: t, start: performance.now(), dur: 520 };
   }
