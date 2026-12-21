@@ -9,7 +9,7 @@
   main { padding:10px 12px; }
   .hint { color:#666; }
 </style>
-<script src="data.js?t=20261221205655"></script>
+<script src="data.js?t=20261221210001"></script>
 <script src="pinyin.js"></script>
 </head>
 <body>
@@ -122,7 +122,10 @@
     #cmap .wrap { display:block; position:relative; height:100vh; height:100dvh; min-height:480px; }
     #cmap #viewCard { position:absolute; inset:0; padding:0; border:0; border-radius:0; background:#0d1b33; }
     #cmap canvas#cv { border-radius:0; }
-    #cmap .legend { display:none; }
+    /* 手机也要看得到颜色说明（Ted 2026-12-21：谁能看到外面的提醒），浮在图左下角、操作按钮右边 */
+    #cmap #viewCard > .bar.legend { position:absolute; z-index:4; top:auto; left:108px; bottom:6px; height:auto; align-content:flex-start; justify-content:flex-start; width:calc(66% - 116px); margin:0; padding:4px 6px; gap:2px 6px; flex-wrap:wrap;
+      background:rgba(6,16,36,.55); border:1px solid rgba(255,255,255,.18); border-radius:8px; pointer-events:none; }
+    #cmap .legend span { font-size:10px; margin-right:0; color:#eef3fa; } #cmap .legend i { width:10px; height:10px; }
     #cmap #viewCard > .bar { position:absolute; z-index:5; top:6px; left:6px; width:50%; gap:3px; margin:0; }
     #cmap .bar button, #cmap .pickday select { font-size:12px; padding:3px 7px; background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:6px; }
     #cmap .bar button.on { background:rgba(255,255,255,.88); color:#1f2d3d; border-color:transparent; }
@@ -188,7 +191,7 @@
         <span style="width:8px"></span>
         <span class="editonly">看哪天的出入：<input type="date" id="day" value=""><button id="today">今天</button></span>
         <span style="flex:1"></span>
-        <span class="hint">更新时间：<span id="genAt">21/12 20:56</span></span>
+        <span class="hint">更新时间：<span id="genAt">21/12 21:00</span></span>
         <button id="btnSite" class="editonly" title="把现在的 C 仓库存和位置传到网上，JACK 用微信点链接就能看（只能看、不能改）">📤 给 JACK 的网页</button>
         <button id="btnEdit" class="editonly">✋ 调整摆放</button>
       </div>
