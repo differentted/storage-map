@@ -113,8 +113,16 @@ function create(overlay) {
   }
 
   // 一个位置里的箱子：先把要画的箱子排成一串（每样产品：在库的 → 今天出的放最上面），再按 13 箱一栋切开
+  // 不算箱数的货（公斤、片、包、盒、零头）画成几箱灰色：公斤按一箱 20 公斤换算（Ted 2026-12-21：一箱不超过 20 公斤），
+  // 别的单位（片、包、盒、不满一箱）画 1 箱。只是画图用，记录照旧按原单位。
+  function extraBoxes(e) {
+    const q = Number(e.qty) || 0;
+    if (/^(kg|公斤|千克)$/i.test(e.unit || '')) return Math.max(1, Math.ceil(q / 20 - 1e-9));
+    return 1;
+  }
   function boxesOf(r) {
     const seq = []; let k = 0;
+    for (const e of r.extras || []) for (let i = 0; i < extraBoxes(e); i++) seq.push('extra');
     for (const it of r.items) {
       const todo = (it.tags || []).includes('要处理'), base = (k++ % 2) ? 'carton2' : 'carton';
       const keep = Math.round(it.boxes || 0), inT = Math.min(keep, Math.round(it.in_today || 0));
@@ -202,10 +210,7 @@ function create(overlay) {
           loc.top = Math.max(loc.top, part.length * BOX_H);
         }
       }
-      if (r.extras && r.extras.length) {   // 不算箱数的货（公斤、盒、片）：一箱大小的矮灰块
-        const h = 1.5, y = n ? loc.top : 0, ew = alongX ? BL : BW, ed = alongX ? BW : BL;
-        loc.meshes.push(slab(fx + (fw - ew) / 2, y, fz + (fd - ed) / 2, ew, h, ed, 'extra', r.batch)); loc.top = y + h;
-      }
+      // 不算箱数的货已经在 boxesOf 里换算成灰色箱子一起叠了（2026-12-21）
       maxH = Math.max(maxH, loc.top);
     }
     return maxH;
