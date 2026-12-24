@@ -51,7 +51,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
 #zoom img{display:block;width:100%;height:auto}
 #zoom.big img{width:250%}
 #zoom button{position:fixed;right:12px;top:12px;z-index:10}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}
 .tabs button{min-height:46px;border:1px solid #b9c2cc;border-radius:8px;background:#fff;font-weight:600}
 .tabs button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 .todo{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:8px 0}
@@ -132,7 +132,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   function hand(r){return /^手写/.test(r.n)}
   // ---------- 单据核对（2026-12-24 Ted）：按编号排、要处理的分好类 ----------
   var KD={ok:'对上了',nosign:'没签字',diff:'对不上',nosc:'缺签回单',nobase:'缺底单','new':'今天刚送',none:'没有'};
-  var TD={fix:['要改单','改好用同一个单号重开'],pay:['要核销','写了已付，系统还算欠'],ask:['有疑问','划了线或写了退货'],base:['缺底单','补发 PDF'],gap:['没有这张单','漏发还是作废']};
+  var TD={fix:['要改单','改好用同一个单号重开'],pay:['要核销','写了已付，系统还算欠'],ask:['有疑问','划了线或写了退货'],base:['缺底单','导出 PDF 发 Ted'],gap:['没有这张单','漏发还是作废']};
   // ---------- 处理好了，发回给 Ted（2026-12-24 Ted）：先选、再点发送；没网先存在手机里，有网自动再发 ----------
   var ACT={fix:'已改单',sent:'已补发底单','void':'作废',ok:'没问题，不用改',pay:'已核销',owe:'没付，还要收'};
   var COV={fix:['fix','ask'],ok:['fix','ask'],sent:['base','gap'],'void':['fix','ask','pay','base','gap'],pay:['pay'],owe:['pay']};
@@ -166,7 +166,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
       if(D.box){
         if(c&&c.act!=='undo'&&c.s!=='back'&&c.s!=='done')h+='<div class="chips"><button class="btn" data-undo="'+g+'">点错了，撤回</button></div>';
         if(bs.length)h+='<div class="mut" style="margin-top:8px">'+(c&&c.act!=='undo'&&c.s!=='back'?'要改成别的，重新选：':'处理好了，选一个：')+'</div><div class="chips">'+bs.map(function(b){return '<button class="btn pk" data-pick="'+g+':'+b+'" aria-pressed="'+(p===b)+'">'+ACT[b]+'</button>'}).join('')+'</div>';
-        if(p)h+='<textarea id="saytxt" maxlength="200" rows="2" aria-label="写一句话" placeholder="想说明的写在这里，可以不写"></textarea><button class="btn send" data-send="'+g+'">发给 Ted：'+ACT[p]+'</button>';
+        if(p)h+='<textarea id="saytxt" maxlength="200" rows="2" aria-label="写一句话" placeholder="'+(p==='pay'?'写哪天收到、收了多少，例如 23/12 收 1200':'想说明的写在这里，可以不写')+'"></textarea><button class="btn send" data-send="'+g+'">发给 Ted：'+ACT[p]+'</button>';
       }
       return '<section class="say"><h2>'+(g==='money'?'钱收了没有':'这张单处理好了吗')+'</h2>'+(g==='money'&&r.b>0.004&&D.box?'<div class="mut">整张都收到了才点「已核销」。只收到一部分，点下面的「客户还款」。</div>':'')+h+'</section>';
     }).join('');
@@ -315,11 +315,38 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     var n=q.replace(/^0+/,'');
     return D.chk.filter(function(r){return (!day||r.d===day)&&(!f||(f==='said'?said(r):TD[f]?has(r,f):r.t===f))&&(!q||(/^\d+$/.test(q)?String(r.k).indexOf(n)===0:matchC(r.c||'',q)))});
   }
-  function chkItem(r){
-    var w=live(r).map(function(x){return '<div class="why"><b>'+TD[x[0]][0]+'</b>：'+esc(x[1])+'</div>'}).join('')+['bill','money'].map(function(g){return cur(r,g)}).filter(Boolean).map(function(c){return '<div class="why '+(c.s==='back'||c.s==='unsent'?'red':'grn')+'">你点了：'+(c.act==='undo'?'撤回':ACT[c.act])+'，'+({new:'等确认',unsent:'还没发出去',ok:'Ted 已确认',back:'Ted 退回了',done:'完成'})[c.s]+'</div>'}).join('');
-    return '<button class="it" data-bill="'+esc(r.k)+'"><div><b>'+esc(r.n)+'</b>　'+(r.t==='none'?'大概 ':'')+dm(r.d)+'<br>'+esc(who(r))+w+(!w&&r.q?'<div class="mut">'+esc(r.q)+'</div>':'')+'</div><div><span class="tag k-'+r.t+'" style="border:0">'+KD[r.t]+'</span><br><span class="num">'+(r.a==null?'':m(r.a))+'</span></div></button>';
+  function chkItem(r,short){
+    var w=live(r).filter(function(x){return !short||x[0]!=='base'}).map(function(x){return '<div class="why"><b>'+TD[x[0]][0]+'</b>：'+esc(x[1])+'</div>'}).join('')+['bill','money'].map(function(g){return cur(r,g)}).filter(Boolean).map(function(c){return '<div class="why '+(c.s==='back'||c.s==='unsent'?'red':'grn')+'">你点了：'+(c.act==='undo'?'撤回':ACT[c.act])+'，'+({new:'等确认',unsent:'还没发出去',ok:'Ted 已确认',back:'Ted 退回了',done:'完成'})[c.s]+'</div>'}).join('');
+    return '<button class="it" data-bill="'+esc(r.k)+'"><div><b>'+esc(r.n)+'</b>　'+(r.t==='none'?'大概 ':'')+dm(r.d)+'<br>'+esc(who(r))+w+(!w&&r.q&&!short?'<div class="mut">'+esc(r.q)+'</div>':'')+'</div><div><span class="tag k-'+r.t+'" style="border:0">'+KD[r.t]+'</span><br><span class="num">'+(r.a==null?'':m(r.a))+'</span></div></button>';
   }
-  function tabs(v){return '<div class="tabs"><button data-tab="home" aria-pressed="'+(v==='home')+'">客户欠款</button><button data-tab="chk" aria-pressed="'+(v==='chk')+'">单据核对</button></div>'}
+  function tabs(v){return '<div class="tabs"><button data-tab="home" aria-pressed="'+(v==='home')+'">客户欠款</button><button data-tab="chk" aria-pressed="'+(v==='chk')+'">单据核对</button><button data-tab="log" aria-pressed="'+(v==='log')+'">操作记录</button></div>'}
+  // ---------- 缺底单：按送货日期分开，复制单号去开单系统导（2026-12-25 Ted） ----------
+  function cn(s){return Number(s.slice(5,7))+' 月 '+Number(s.slice(8,10))+' 日'}
+  function baseHtml(l){
+    var by={}; l.forEach(function(r){(by[r.d]=by[r.d]||[]).push(r)});
+    return '<div class="note"><b>这些单有签回单，系统里没有底单。</b><br>请到开单系统把底单导出成 PDF，微信发给 Ted。他那边收到、对上了，就会从这里消失。</div>'+
+      Object.keys(by).sort().map(function(d){return '<div class="drow" style="justify-content:space-between;margin:16px 0 8px"><b>'+(d?cn(d)+wk(d):'日期不详')+'，'+by[d].length+' 张</b><button class="btn" data-copy="'+esc(d)+'">复制单号</button></div><div class="list">'+by[d].map(function(r){return chkItem(r,1)}).join('')+'</div>'}).join('')+
+      '<div class="list" style="margin-top:12px"><div class="sum"><div>合计 '+Object.keys(by).length+' 天</div><div>'+l.length+' 张</div></div></div>';
+  }
+  async function copyNos(b){
+    var d=b.dataset.copy, l=chkList(st).filter(function(r){return r.d===d}), s=(d?cn(d).replace(/ /g,''):'')+' 要导底单 '+l.length+' 张\n'+l.map(function(r){return r.n+' '+who(r)}).join('\n'), ok=false;
+    try{await navigator.clipboard.writeText(s);ok=true}catch(e){}
+    if(!ok){var t=document.createElement('textarea');t.value=s;t.readOnly=true;t.style.cssText='position:fixed;left:0;top:0;opacity:0';document.body.appendChild(t);t.select();t.setSelectionRange(0,s.length);try{ok=document.execCommand('copy')}catch(e){}t.remove()}
+    if(ok){b.textContent='已复制 ✓';setTimeout(function(){b.textContent='复制单号'},2500);return}
+    var p=document.createElement('pre');p.className='none';p.style.cssText='white-space:pre-wrap;user-select:text;-webkit-user-select:text';p.textContent='这个手机不让自动复制，请长按下面的字复制：\n\n'+s;b.parentNode.after(p);b.disabled=true;
+  }
+  // ---------- 操作记录：自己报的、Ted 怎么处理的（2026-12-25 Ted） ----------
+  function opItem(o){
+    return '<button class="it" '+(o.k?'data-bill="'+esc(o.k)+'"':'data-cust="'+esc(o.c)+'"')+'><div><b>'+esc(o.w)+'</b>　'+esc(o.t)+'<br><span class="mut">'+(o.n?'单号 '+esc(o.n)+'　':'')+esc(o.c)+'</span>'+(o.txt?'<div class="mut">'+esc(o.txt)+'</div>':'')+(o.f||[]).map(function(x){return '<div class="why red"><b>'+esc(x)+'</b></div>'}).join('')+'</div><div><span class="mut num">'+o.at.slice(11,16)+'</span><br><span class="num">'+(o.m==null?'':m(o.m))+'</span></div></button>';
+  }
+  function logPage(){
+    var l=D.ops||[], un=P.filter(function(x){return !x.sent}).length, f=l.filter(function(o){return o.f}), by={}, h=tabs('log')+'<h1>操作记录</h1><div class="mut">'+dmy(D.at)+' '+D.at.slice(11,16)+' 更新，最近 14 天。你报的、Ted 处理的都在这里，点一条打开来看，点错了在里面撤回。</div>';
+    if(un)h+='<div class="note red">还有 '+un+' 条没发出去，有网会自动再发。</div>';
+    if(f.length)h+='<h2 class="red">像是点错的，请再看一眼</h2><div class="list">'+f.map(function(o){return '<div class="it" style="padding:0;border:0;display:block">'+opItem(o)+'</div>'}).join('')+'<div class="sum"><div>合计</div><div>'+f.length+' 条</div></div></div>';
+    l.forEach(function(o){var d=o.at.slice(0,10);(by[d]=by[d]||[]).push(o)});
+    h+=Object.keys(by).sort().reverse().map(function(d){return '<h2>'+cn(d)+wk(d)+'</h2><div class="list">'+by[d].map(opItem).join('')+'<div class="sum"><div>合计</div><div>'+by[d].length+' 条</div></div></div>'}).join('');
+    app.innerHTML=h+(l.length?'':'<div class="none" style="margin-top:12px">还没有记录。刚点的要等几分钟，Ted 的电脑收到了才会出现。</div>');
+  }
   function chkPage(){
     app.innerHTML=tabs('chk')+'<h1>单据核对</h1><div class="mut">'+dmy(D.at)+' '+D.at.slice(11,16)+' 更新</div>'+
       '<div class="find"><input id="q" type="search" autocomplete="off" aria-label="搜索" placeholder="搜单号、客户名、拼音首字母" value="'+esc(st.q||'')+'"></div><div id="res"></div>';
@@ -332,9 +359,9 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     if(!on)h+='<h2>全部单据，合计 '+A.length+' 张</h2><div class="chips">'+Object.keys(KD).map(function(t){return '<button class="chip" data-kf="'+t+'" aria-pressed="'+(f===t)+'"><i class="k-'+t+'"></i>'+KD[t]+' '+A.filter(function(r){return r.t===t}).length+'</button>'}).join('')+'</div>';
     if(on){
       var l=chkList(st), t=[f?(f==='said'?'处理过的':TD[f]?TD[f][0]:KD[f]):'',st.day?dmy(st.day)+' '+wk(st.day):'',(st.q||'').trim()?'搜「'+esc(st.q.trim())+'」':''].filter(Boolean).join('，');
-      h+='<div class="drow" style="justify-content:space-between;margin:6px 0 8px"><b>'+t+'，'+l.length+' 张</b><button class="btn" data-kx>看全部</button></div>'+(l.length?'<div class="list">'+l.map(chkItem).join('')+'<div class="sum"><div>合计</div><div>'+l.length+' 张</div></div></div>':'<div class="none">没有符合的单。</div>');
+      h+='<div class="drow" style="justify-content:space-between;margin:6px 0 8px"><b>'+t+'，'+l.length+' 张</b><button class="btn" data-kx>看全部</button></div>'+(l.length&&(f==='base'||f==='nobase')?baseHtml(l):l.length?'<div class="list">'+l.map(function(r){return chkItem(r)}).join('')+'<div class="sum"><div>合计</div><div>'+l.length+' 张</div></div></div>':'<div class="none">没有符合的单。</div>');
     }else{
-      h+='<div class="chips"><button class="chip" data-kv="" aria-pressed="'+(!st.cal)+'">按编号</button><button class="chip" data-kv="1" aria-pressed="'+(!!st.cal)+'">按日历</button></div>'+(st.cal?calendar(A):'<div class="grid">'+A.filter(function(r){return !hand(r)}).map(tile).join('')+'</div>'+(A.some(hand)?'<h2>黄纸手写单</h2><div class="list">'+A.filter(hand).map(chkItem).join('')+'</div>':''));
+      h+='<div class="chips"><button class="chip" data-kv="" aria-pressed="'+(!st.cal)+'">按编号</button><button class="chip" data-kv="1" aria-pressed="'+(!!st.cal)+'">按日历</button></div>'+(st.cal?calendar(A):'<div class="grid">'+A.filter(function(r){return !hand(r)}).map(tile).join('')+'</div>'+(A.some(hand)?'<h2>黄纸手写单</h2><div class="list">'+A.filter(hand).map(function(r){return chkItem(r)}).join('')+'</div>':''));
     }
     box.innerHTML=h;
   }
@@ -472,7 +499,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   function keep(){history.replaceState(st,'')}   // 记住筛选，返回时还在
   function go(n){keepY();st=n;history.pushState(st,'');draw();scrollTo(0,0)}
   function keepY(){st.y=scrollY;history.replaceState(st,'')}
-  function draw(){draws++;st.v==='pay'?payPage():st.v==='ref'?refPage():st.v==='bill'?billPage():st.v==='cust'?custPage():st.v==='chk'?chkPage():home()}
+  function draw(){draws++;st.v==='pay'?payPage():st.v==='ref'?refPage():st.v==='bill'?billPage():st.v==='cust'?custPage():st.v==='chk'?chkPage():st.v==='log'?logPage():home()}
   function closeZoom(){zoom.hidden=true;document.body.style.overflow=''}
   addEventListener('popstate',function(e){if(!warn.hidden)closeWarn();if(!zoom.hidden){closeZoom();return}st=e.state||{v:'home',q:'',day:'',f:'all'};if(!D)return;draw();scrollTo(0,st.y||0)});
   app.addEventListener('click',function(e){
@@ -482,7 +509,8 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     if(b&&(t=e.target.closest('[data-undo]')))return put(b,t.dataset.undo,'undo','');
     if((t=e.target.closest('[data-img]'))){if(!t.dataset.ok){loadPics(draws);return}zoom.querySelector('img').src=urls[t.dataset.img];zoom.className='';zoom.hidden=false;zoom.scrollTo(0,0);document.body.style.overflow='hidden';keepY();history.pushState(st,'');return}   // 手机返回键先关大图
     if((t=e.target.closest('[data-bill]')))return go({v:'bill',k:t.dataset.bill,nav:st.v==='chk'?{f:st.f||'',q:st.q||'',day:st.day||''}:null});
-    if((t=e.target.closest('[data-tab]'))){if(t.dataset.tab!==st.v)go(t.dataset.tab==='chk'?{v:'chk',q:'',day:'',f:''}:{v:'home',q:'',day:'',f:'all'});return}
+    if((t=e.target.closest('[data-tab]'))){if(t.dataset.tab!==st.v)go(t.dataset.tab==='log'?{v:'log'}:t.dataset.tab==='chk'?{v:'chk',q:'',day:'',f:''}:{v:'home',q:'',day:'',f:'all'});return}
+    if((t=e.target.closest('[data-copy]')))return copyNos(t);
     if((t=e.target.closest('[data-kf]'))){var on=st.f===t.dataset.kf;return go({v:'chk',q:st.q||'',day:'',f:on?'':t.dataset.kf,cal:st.cal})}
     if((t=e.target.closest('[data-kd]')))return go({v:'chk',q:'',day:t.dataset.kd,f:'',cal:st.cal});
     if((t=e.target.closest('[data-kv]'))){st.cal=t.dataset.kv;keep();return chkRes()}
