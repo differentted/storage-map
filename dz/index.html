@@ -76,6 +76,20 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
 .pk[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 .say textarea{display:block;width:100%;font:inherit;padding:9px 10px;border:1px solid #b9c2cc;border-radius:8px;margin:4px 0 8px}
 .send{width:100%;background:var(--grn);border-color:var(--grn);color:#fff;font-weight:700}
+.go{width:100%;background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;margin:4px 0}
+.fld{display:block;margin:12px 0}.fld span{display:block;font-size:14px;color:var(--mut)}
+.fld input,.say input[type=text]{width:100%;height:46px;padding:0 12px;border:1px solid #b9c2cc;border-radius:8px;background:#fff;font-size:17px}
+.pb{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.pb label{flex:1;min-width:0;display:flex;gap:10px;align-items:center;min-height:44px}
+.pb input[type=checkbox],.ck input{width:24px;height:24px;flex:none;margin:0}
+.pb input[data-amt]{width:108px;height:44px;text-align:right;padding:0 8px;border:1px solid #b9c2cc;border-radius:8px;background:#fff}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px;margin:8px 0}
+.tb{width:100%;border-collapse:collapse;font-size:15px;background:#fff}
+.tb th,.tb td{padding:7px 5px;white-space:nowrap;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+.tb th{font-weight:400;color:var(--mut);font-size:13px}.tb th:first-child,.tb td:first-child{text-align:left}
+.tb tr:last-child td{font-weight:700;border-bottom:0;background:#f7f9fa}
+.rec{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.rec.wait{border:2px solid var(--blue)}
 #warn{position:fixed;inset:0;z-index:12;background:rgba(20,26,33,.6);display:grid;place-items:center;padding:16px;overflow:auto}
 #warn>div{background:#fff;border-top:6px solid var(--red);border-radius:10px;padding:14px 16px;max-width:460px;width:100%}
 #warn h2{margin:0 0 8px;color:var(--red);font-size:20px}
@@ -102,7 +116,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Sydney',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
   function gap(a,b){return Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/864e5)}
   // 到期情况按打开那天（悉尼时间）算，不用等电脑更新
-  function mark(){var t=today();D.more=D.more||[];D.got=D.got||[];readP();P=P.filter(function(x){return !(x.sent&&(D.got.indexOf(x.id)>=0||Date.now()-Date.parse(x.at)>2592e6))});saveP();D.chk=D.rows.filter(function(r){return r.t}).concat(D.more);D.chk.sort(function(a,b){var x=hand(a)?1:0,y=hand(b)?1:0;return x-y||(x?0:Number(a.k)-Number(b.k))});
+  function mark(){var t=today();D.more=D.more||[];D.got=D.got||[];D.cr=D.cr||{};D.pays=D.pays||[];readP();P=P.filter(function(x){return !(x.sent&&(D.got.indexOf(x.id)>=0||Date.now()-Date.parse(x.at)>2592e6))});saveP();D.chk=D.rows.filter(function(r){return r.t}).concat(D.more);D.chk.sort(function(a,b){var x=hand(a)?1:0,y=hand(b)?1:0;return x-y||(x?0:Number(a.k)-Number(b.k))});
     D.more.forEach(function(r){r.g='done';r.late=0;r.left=0});
     D.rows.forEach(function(r){var g=gap(r.due,t);r.late=r.b>0&&g>0?g:0;r.left=-g;r.g=r.b<0?'credit':g>0?'late':(-g<=SOON?'soon':'later')})}
   function add(l,g){return l.reduce(function(a,r){return a+(!g||r.g===g?r.b:0)},0)}
@@ -154,7 +168,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
         if(bs.length)h+='<div class="mut" style="margin-top:8px">'+(c&&c.act!=='undo'&&c.s!=='back'?'要改成别的，重新选：':'处理好了，选一个：')+'</div><div class="chips">'+bs.map(function(b){return '<button class="btn pk" data-pick="'+g+':'+b+'" aria-pressed="'+(p===b)+'">'+ACT[b]+'</button>'}).join('')+'</div>';
         if(p)h+='<textarea id="saytxt" maxlength="200" rows="2" aria-label="写一句话" placeholder="想说明的写在这里，可以不写"></textarea><button class="btn send" data-send="'+g+'">发给 Ted：'+ACT[p]+'</button>';
       }
-      return '<section class="say"><h2>'+(g==='money'?'钱收了没有':'这张单处理好了吗')+'</h2>'+h+'</section>';
+      return '<section class="say"><h2>'+(g==='money'?'钱收了没有':'这张单处理好了吗')+'</h2>'+(g==='money'&&r.b>0.004&&D.box?'<div class="mut">整张都收到了才点「已核销」。只收到一部分，点下面的「客户还款」。</div>':'')+h+'</section>';
     }).join('');
   }
   // 作废先弹警告（2026-12-24 Ted）：整张取消、一分钱不收才算；少付、退几样货、打折都不是作废
@@ -169,19 +183,119 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     if(y&&b){pick={k:b.k,b:y.dataset.wy,act:'void'};closeWarn();return reSay()}
     if(e.target===warn||e.target.closest('[data-wn]'))closeWarn();
   });
-  function reSay(){var b=document.getElementById('say'),r=st.v==='bill'&&any(st.k),x=document.getElementById('saytxt'),v=x?x.value:'';if(!b||!r)return;b.innerHTML=sayHtml(r);document.getElementById('tags').innerHTML=tags(r);x=document.getElementById('saytxt');if(x)x.value=v}
+  function reSay(){reRecs();reBack();var b=document.getElementById('say'),r=st.v==='bill'&&any(st.k),x=document.getElementById('saytxt'),v=x?x.value:'';if(!b||!r)return;b.innerHTML=sayHtml(r);document.getElementById('tags').innerHTML=tags(r);x=document.getElementById('saytxt');if(x)x.value=v}
   function put(r,g,act,txt){
     if(act!=='undo')g=act==='pay'||act==='owe'?'money':'bill';      // 作废不管在哪一栏点，都算单据那组
     var id=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){return ('0'+b.toString(16)).slice(-2)}).join('');
     P.push({id:id,k:r.k,n:r.n,g:g,act:act,txt:txt||'',at:new Date().toISOString(),by:self!==top?'Ted':'JACK'}); pick={}; saveP(); flush();
   }
+  // ---------- 客户还款、退货转余款（2026-12-25 Ted）：先在手机上看清楚还剩多少，发给 Ted 确认了才算 ----------
+  function r2(v){return Math.round(Number(v||0)*100)/100}
+  function num(s){s=String(s==null?'':s).replace(/[$,\s]/g,'');return /^\d*\.?\d{0,2}$/.test(s)&&s!=='.'?r2(s):NaN}
+  function recs(c){
+    var un={}; P.forEach(function(x){if(x.g==='cust'&&x.act==='undo'&&D.got.indexOf(x.id)<0)un[x.ref]=x});
+    var l=D.pays.filter(function(x){return x.c===c}).map(function(x){return Object.assign({},x)});
+    P.forEach(function(x){if(x.g==='cust'&&x.act!=='undo'&&x.c===c&&D.got.indexOf(x.id)<0&&!l.some(function(y){return y.id===x.id}))l.push({id:x.id,act:x.act,c:c,m:x.m,d:x.d,al:x.al,use:x.use,rest:x.rest,n:x.n,k:x.k,txt:x.txt,at:x.at,s:x.sent?'new':'unsent'})});
+    return l.filter(function(x){if(!un[x.id])return true;if(x.s!=='ok'&&x.s!=='undo')return false;x.s='undo';return true}).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at)});
+  }
+  function pend(x){return x.s==='new'||x.s==='unsent'}
+  function openAmt(r){return r2(r.b-recs(r.c).filter(pend).reduce(function(a,x){return a+(x.al||[]).filter(function(y){return y[0]===r.k}).reduce(function(p,y){return p+y[1]},0)},0))}
+  function crAmt(c){return Math.max(0,r2((D.cr[c]||0)-recs(c).filter(pend).reduce(function(a,x){return a+(x.use||0)},0)))}
+  function putM(o){
+    var id=Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(b){return ('0'+b.toString(16)).slice(-2)}).join('');
+    P.push(Object.assign({id:id,g:'cust',at:new Date().toISOString(),by:self!==top?'Ted':'JACK'},o)); saveP(); flush();
+  }
+  function payTable(al){
+    var s=function(i){return r2(al.reduce(function(a,x){return a+x[i]},0))};
+    return '<table class="tb"><tr><th>单号</th><th>原来欠</th><th>这次还</th><th>还剩</th></tr>'+al.map(function(x){var l=r2(x[2]-x[1]);return '<tr><td>'+esc(x[3])+'</td><td>'+m(x[2])+'</td><td>'+m(x[1])+'</td><td>'+(l<0.005?'<span class="grn">$0 付清</span>':'<b class="red">'+m(l)+'</b>')+'</td></tr>'}).join('')+
+      '<tr><td>合计 '+al.length+' 张</td><td>'+m(s(2))+'</td><td>'+m(s(1))+'</td><td>'+m(s(2)-s(1))+'</td></tr></table>';
+  }
+  function recHtml(c){
+    var l=recs(c); if(!l.length)return '';
+    return '<h2>还款记录</h2>'+l.map(function(x){
+      var say={'new':'已发给 Ted，等他确认',unsent:sending?'正在发给 Ted…':'还没发出去'+(sendErr?'（'+sendErr+'）':'')+'。先存在这个手机里，有网会自动再发',ok:'Ted 已确认，已经从欠款里减掉',back:'Ted 退回了，没有减。请看一下再重新报',undo:'已发给 Ted，等他确认撤回'}[x.s];
+      if(x.act==='credit'&&x.s==='ok')say='Ted 已确认，记成余款了';
+      return '<div class="rec'+(pend(x)||x.s==='undo'?' wait':'')+'"><b>'+(x.act==='credit'?'退货转余款 '+m(x.m)+'，单号 '+esc(x.n):dmy(x.d)+' '+(x.m>0.004?'收到 '+m(x.m):'用余款抵扣'))+'</b>'+(x.use>0.004?'<div>用了余款 '+m(x.use)+'</div>':'')+
+        (x.al&&x.al.length?payTable(x.al):'')+(x.rest>0.004?'<div>多付 '+m(x.rest)+'，记成余款，下次抵扣</div>':'')+(x.txt?'<div class="mut">'+esc(x.txt)+'</div>':'')+
+        '<div class="'+(x.s==='back'||x.s==='unsent'?'red':'grn')+'">'+say+'</div>'+(D.box&&x.s!=='undo'&&x.s!=='back'?'<div class="chips"><button class="btn" data-mundo="'+x.id+'">点错了，撤回</button></div>':'')+'</div>'}).join('');
+  }
+  function reRecs(){var b=document.getElementById('recs');if(b&&st.v==='cust')b.innerHTML=recHtml(st.c)}
+  var W=null;   // 正在填的还款
+  function payPage(){
+    var c=st.c, l=D.rows.filter(function(r){return r.c===c&&r.b>0.004&&openAmt(r)>0.004}), cr=crAmt(c);
+    if(!W||W.c!==c)W={c:c,amt:'',d:today(),use:false,rest:false,sel:st.pre?[{k:st.pre}]:[],txt:''};
+    W.sel=W.sel.filter(function(x){return l.some(function(r){return r.k===x.k})});
+    app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><h1>客户还款</h1><div>'+esc(c)+'</div>'+
+      '<label class="fld"><span>实际收到多少钱</span><input id="pA" inputmode="decimal" autocomplete="off" placeholder="例如 1000" value="'+esc(W.amt)+'"></label>'+
+      '<label class="fld"><span>哪天到账</span><input id="pD" type="date" max="'+today()+'" value="'+W.d+'"></label>'+
+      (cr>0.004?'<label class="ck"><input type="checkbox" id="pU"'+(W.use?' checked':'')+'><span>这家有余款 <b>'+m(cr)+'</b>，一起拿来抵</span></label>':'')+
+      '<h2>这笔钱付的是哪几张</h2><div class="mut" style="margin-bottom:6px">先勾的先扣满，钱不够的那张算部分还款。金额也可以自己改。</div>'+
+      (l.length?'<div class="chips"><button class="btn" data-pauto>从最早的单开始扣</button></div><div class="list">'+l.map(function(r){return '<div class="pb"><label><input type="checkbox" data-pk="'+esc(r.k)+'"><span><b>'+esc(r.n)+'</b>　'+dm(r.d)+'<br><span class="mut">欠 '+m(openAmt(r))+'</span></span></label><span data-lf="'+esc(r.k)+'" style="font-size:14px;text-align:right"></span><input data-amt="'+esc(r.k)+'" inputmode="decimal" aria-label="'+esc(r.n)+' 这次还多少" hidden></div>'}).join('')+'<div class="sum"><div>合计 '+l.length+' 张</div><div>'+m(l.reduce(function(a,r){return a+openAmt(r)},0))+'</div></div></div>':'<div class="none">这家没有要还的单。</div>')+
+      '<div id="pS"></div><label class="fld"><span>想说明的写在这里，可以不写</span><input id="pT" maxlength="200" value="'+esc(W.txt)+'"></label><button class="btn send" data-psend>发给 Ted</button>';
+    payCalc();
+  }
+  function payCalc(){
+    var got=W.amt.trim()?num(W.amt):0, cr=W.use?crAmt(W.c):0, bad='', H={}; D.rows.forEach(function(r){H[r.k]=r});
+    var left=r2((isNaN(got)?0:got)+cr);
+    W.sel.forEach(function(x){if(x.man!=null){var v=num(x.man);x.a=isNaN(v)?0:v;left=r2(left-x.a)}});
+    W.sel.forEach(function(x){if(x.man==null){x.a=Math.max(0,Math.min(openAmt(H[x.k]),left));left=r2(left-x.a)}});
+    var sum=r2(W.sel.reduce(function(a,x){return a+x.a},0)), use=Math.max(0,r2(sum-(isNaN(got)?0:got))), rest=Math.max(0,r2((isNaN(got)?0:got)-sum));
+    if(use>cr+0.004)bad='分到单上的比收到的钱多 '+m(use-cr)+'，请改小。';
+    W.sel.forEach(function(x){var r=H[x.k];if(x.man!=null&&isNaN(num(x.man)))bad=r.n+' 的金额看不懂，请重填。';else if(x.a>openAmt(r)+0.004)bad=r.n+' 只欠 '+m(openAmt(r))+'，不能填 '+m(x.a)+'。'});
+    if(isNaN(got))bad='收到的金额看不懂，请重填。';
+    app.querySelectorAll('[data-pk]').forEach(function(b){
+      var k=b.dataset.pk,x=W.sel.find(function(y){return y.k===k}),i=app.querySelector('[data-amt="'+k+'"]'),t=app.querySelector('[data-lf="'+k+'"]');
+      b.checked=!!x; i.hidden=!x; if(x&&document.activeElement!==i)i.value=x.man!=null?x.man:x.a?x.a.toFixed(2):'';
+      var lf=x?r2(openAmt(H[k])-x.a):0; t.innerHTML=x?(lf<0.005?'<span class="grn">付清</span>':'还剩<br><b class="red">'+m(lf)+'</b>'):'';
+    });
+    var al=W.sel.filter(function(x){return x.a>0.004}).map(function(x){return [x.k,x.a,openAmt(H[x.k]),H[x.k].n]}), zero=W.sel.filter(function(x){return !(x.a>0.004)}).map(function(x){return H[x.k].n});
+    if(!bad&&zero.length&&(got>0||cr))bad='钱不够分到 '+zero.join('、')+'，请先不要勾。';
+    var h='';
+    if(al.length&&!bad)h+='<h2>发送前看一眼</h2><div class="list">'+payTable(al)+'</div>';
+    if(use>0.004&&!bad)h+='<div>其中用余款 '+m(use)+'，余款还剩 '+m(crAmt(W.c)-use)+'。</div>';
+    if(rest>0.004&&!bad)h+='<div class="note">还有 <b>'+m(rest)+'</b> 没分到单。再勾一张，或者：<label class="ck"><input type="checkbox" id="pR"'+(W.rest?' checked':'')+'><span>客户多付的，记成余款，下次抵扣</span></label></div>';
+    if(bad)h+='<div class="note red">'+esc(bad)+'</div>';
+    document.getElementById('pS').innerHTML=h;
+    W.out={m:isNaN(got)?0:got,al:al,use:use>0.004?use:0,rest:rest>0.004?rest:0};
+    app.querySelector('[data-psend]').disabled=!!bad||!(W.out.m+W.out.use>0.004)||(rest>0.004&&!W.rest)||!W.d||W.d>today();
+  }
+  app.addEventListener('input',function(e){
+    var t=e.target; if(st.v!=='pay'||!W)return;
+    if(t.id==='pA')W.amt=t.value; else if(t.id==='pD')W.d=t.value; else if(t.id==='pT'){W.txt=t.value;return} else if(t.id==='pU')W.use=t.checked; else if(t.id==='pR')W.rest=t.checked;
+    else if(t.dataset.pk){if(t.checked)W.sel.push({k:t.dataset.pk});else W.sel=W.sel.filter(function(x){return x.k!==t.dataset.pk})}
+    else if(t.dataset.amt){var x=W.sel.find(function(y){return y.k===t.dataset.amt});if(x)x.man=t.value.trim()?t.value:null}
+    payCalc();
+  });
+  // 退货转余款：只有付过钱的单才有
+  function paidOf(r){return r.a==null||r.x||!r.c||(r.j||[]).some(function(x){return x.act==='void'&&x.s==='ok'})?0:r2(r.a-Math.max(0,r.b))}
+  function backHtml(r){
+    if(!D.box)return '';
+    var p=paidOf(r), h='', l=recs(r.c).filter(function(x){return x.act==='credit'&&x.k===r.k}), used=r2(l.filter(function(x){return x.s!=='back'}).reduce(function(a,x){return a+x.m},0));
+    if(r.b>0.004&&r.c)h+='<button class="btn go" data-pay="'+esc(r.k)+'">客户还款（付一部分也在这里填）</button>';
+    l.forEach(function(x){h+='<div class="note">退货转余款 <b>'+m(x.m)+'</b>'+(x.txt?'，'+esc(x.txt):'')+'<br>'+({'new':'已发给 Ted，等他确认',unsent:'还没发出去，有网会自动再发',ok:'Ted 已确认',back:'Ted 退回了',undo:'等 Ted 确认撤回'})[x.s]+(x.s==='back'||x.s==='undo'?'':'　<button class="btn" data-mundo="'+x.id+'">点错了，撤回</button>')+'</div>'});
+    if(p-used>0.004)h+='<button class="btn" style="width:100%" data-cropen>退货没退款，转成余款</button><section class="say" id="crBox" hidden><h2>退货转余款</h2><div class="mut">客户付了钱、退了货、没退款给他，才用这个。这张单收过 '+m(p)+(used?'，已经转过 '+m(used):'')+'。还没付钱的退货，改单就行。</div><label class="fld"><span>退的货值多少钱</span><input type="text" id="crA" inputmode="decimal" autocomplete="off"></label><label class="fld"><span>退了什么</span><input type="text" id="crT" maxlength="200" placeholder="例如 虾饺 1 箱"></label><div id="crW" class="red"></div><button class="btn send" data-crsend>发给 Ted：转成余款</button></section>';
+    return h;
+  }
+  function reBack(){var b=document.getElementById('back'),r=st.v==='bill'&&any(st.k);if(b&&r&&!(document.getElementById('crBox')&&!document.getElementById('crBox').hidden))b.innerHTML=backHtml(r)}
+  app.addEventListener('click',function(e){
+    var t=e.target,x,r;
+    if((x=t.closest('[data-pay]'))){r=any(x.dataset.pay);W=null;return go({v:'pay',c:r?r.c:st.c,pre:r?r.k:''})}
+    if(t.closest('[data-paynew]')){W=null;return go({v:'pay',c:st.c,pre:''})}
+    if(t.closest('[data-pauto]')){var cr=W.use?crAmt(W.c):0,g=num(W.amt||0),left=r2((isNaN(g)?0:g)+cr);W.sel=[];if(left<0.005)document.getElementById('pA').focus();D.rows.filter(function(r){return r.c===W.c&&r.b>0.004&&openAmt(r)>0.004}).forEach(function(r){if(left>0.004){W.sel.push({k:r.k});left=r2(left-openAmt(r))}});return payCalc()}
+    if((x=t.closest('[data-psend]'))){if(x.disabled||!W)return;x.disabled=true;var o=W.out;putM({act:'repay',c:W.c,m:o.m,d:W.d,al:o.al,use:o.use,rest:o.rest,txt:W.txt.trim()});var c=W.c;W=null;st={v:'cust',c:c};keep();draw();var b=document.getElementById('recs');if(b)b.scrollIntoView();return}
+    if(t.closest('[data-cropen]')){document.getElementById('crBox').hidden=false;return document.getElementById('crA').focus()}
+    if((x=t.closest('[data-crsend]'))){r=any(st.k);var v=num(document.getElementById('crA').value),s=document.getElementById('crT').value.trim(),w=document.getElementById('crW'),max=r2(paidOf(r)-recs(r.c).filter(function(y){return y.act==='credit'&&y.k===r.k&&y.s!=='back'}).reduce(function(a,y){return a+y.m},0));
+      if(!(v>0))return w.textContent='请填退的货值多少钱。'; if(v>max+0.004)return w.textContent='这张单最多只能转 '+m(max)+'。'; if(!s)return w.textContent='请写退了什么。';
+      document.getElementById('crBox').hidden=true;putM({act:'credit',c:r.c,m:v,d:today(),al:[],use:0,rest:0,k:r.k,n:r.n,txt:s});return reBack()}
+    if((x=t.closest('[data-mundo]'))){var id=x.dataset.mundo,p=P.find(function(y){return y.id===id});if(p&&!p.sent&&!sending){P=P.filter(function(y){return y!==p});saveP()}else putM({act:'undo',ref:id,c:st.c||(any(st.k)||{}).c||''});if(st.v==='cust')custPage();return reBack()}
+  });
   function b64(u){var s='';u.forEach(function(b){s+=String.fromCharCode(b)});return btoa(s)}
   async function flush(){
     if(sending||!D||!D.box){reSay();return} sending=true; sendErr=''; reSay();
     for(var i=0,tries=0;i<P.length;i++){
       var x=P[i]; if(x.sent)continue;
       try{
-        var iv=crypto.getRandomValues(new Uint8Array(12)), c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},KEY,new TextEncoder().encode(JSON.stringify({id:x.id,k:x.k,n:x.n,g:x.g,act:x.act,txt:x.txt,at:x.at,by:x.by})))), all=new Uint8Array(12+c.length);
+        var iv=crypto.getRandomValues(new Uint8Array(12)), c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},KEY,new TextEncoder().encode(JSON.stringify(x.g==='cust'?Object.assign({},x,{al:(x.al||[]).map(function(a){return a.slice(0,3)})}):{id:x.id,k:x.k,n:x.n,g:x.g,act:x.act,txt:x.txt,at:x.at,by:x.by})))), all=new Uint8Array(12+c.length);
         all.set(iv);all.set(c,12);
         var r=await fetch(D.box.u+x.at.replace(/\D/g,'')+'-'+x.id+'.bin',{method:'PUT',headers:{Authorization:'Bearer '+D.box.t,Accept:'application/vnd.github+json'},body:JSON.stringify({message:'r',content:b64(all)})});
         if(r.ok||r.status===422){x.sent=1;saveP();tries=0;continue}
@@ -248,7 +362,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     return '<span class="'+(r.g==='soon'?'amb':'mut')+'">'+(r.left===0?'今天到期':r.left+' 天后到期')+'</span>';
   }
   function billItem(r,showC){
-    return '<button class="it" data-bill="'+esc(r.k)+'"><div><b>'+dmy(r.d)+' '+wk(r.d)+'</b><br>'+(showC?esc(r.c)+'<br>':'')+'<span class="mut">单号 '+esc(r.n)+(r.area?'　'+esc(r.area):'')+'</span><br>'+tags(r)+'</div><div><b class="num">'+m(r.b)+'</b><br><span class="mut num">'+(Math.abs(r.a-r.b)>0.004?'原 '+m(r.a):'')+'</span>'+(Math.abs(r.a-r.b)>0.004?'<br>':'')+dueText(r)+'</div></button>';
+    return '<button class="it" data-bill="'+esc(r.k)+'"><div><b>'+dmy(r.d)+' '+wk(r.d)+'</b><br>'+(showC?esc(r.c)+'<br>':'')+'<span class="mut">单号 '+esc(r.n)+(r.area?'　'+esc(r.area):'')+'</span><br>'+tags(r)+'</div><div><b class="num">'+m(r.b)+'</b>'+(r.b>0.004&&openAmt(r)<r.b-0.004?'<br><span class="grn num">确认后剩 '+m(openAmt(r))+'</span>':'')+'<br><span class="mut num">'+(Math.abs(r.a-r.b)>0.004?'原 '+m(r.a):'')+'</span>'+(Math.abs(r.a-r.b)>0.004?'<br>':'')+dueText(r)+'</div></button>';
   }
   function billList(l,showC){
     if(!l.length)return '<div class="none">没有符合的单。这里只列没结清的，已经付清的不在里面。</div>';
@@ -269,16 +383,17 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     if(typed)q='';
     if(day||/^\d{2,}$/.test(q)){
       var n=q.replace(/^0+/,''), l=D.rows.filter(function(r){return (!day||r.d===day)&&(!q||(/^\d+$/.test(q)?String(r.k).indexOf(n)===0:matchC(r.c,q)))});
-      box.innerHTML='<h2>'+(day?dmy(day)+' '+wk(day)+' 送的货':'单号 '+esc(q))+'</h2>'+billList(l,true);return;
+      box.innerHTML='<h2>'+(day?dmy(day)+' '+wk(day)+' 送的货':'单号 '+esc(q))+'</h2>'+(l.length||day?billList(l,true):'')+(day?'':paidList(D.more.filter(function(r){return String(r.k).indexOf(n)===0&&paidOf(r)>0.004}).slice(0,40),true)||(l.length?'':'<div class="none">没有这个单号。</div>'));return;
     }
     var by={};D.rows.forEach(function(r){if(!q||matchC(r.c,q))(by[r.c]=by[r.c]||[]).push(r)});
+    Object.keys(D.cr).forEach(function(c){if(!q||matchC(c,q))by[c]=by[c]||[]});   // 都付清了、还有余款的
     (D.refs||[]).forEach(function(r){if(!q||matchC(r.c,q))by[r.c]=by[r.c]||[]});   // 只剩参考单的也搜得到
     var all=[].concat.apply([],Object.keys(by).map(function(c){return by[c]}));
     h='<div class="tiles">'+[['all','没结清',add(all),''],['late','已逾期',add(all,'late'),'red'],['soon',SOON+' 天内到期',add(all,'soon'),'amb']].map(function(x){return '<button class="tile" data-f="'+x[0]+'" aria-pressed="'+(st.f===x[0])+'"><span>'+x[1]+'</span><b class="'+x[3]+'">'+m(x[2])+'</b></button>'}).join('')+'</div>';
     var L=Object.keys(by).map(function(c){var l=by[c];return {c:c,l:l,all:add(l),late:add(l,'late'),soon:add(l,'soon'),max:Math.max.apply(null,[0].concat(l.map(function(r){return r.late})))}}).filter(function(x){return st.f==='all'||cntIn(x,st.f)});
     L.sort(function(a,b){return st.f==='soon'?b.soon-a.soon:(b.late-a.late||b.all-a.all)});
     var pick=function(x){return st.f==='all'?x.all:x[st.f]};
-    h+=L.length?'<div class="list">'+L.map(function(x){return '<button class="it" data-cust="'+esc(x.c)+'"><div><b>'+esc(x.c)+'</b><br><span class="mut">'+x.l.length+' 张没结清'+(x.max?'，最久逾期 '+x.max+' 天':'')+'</span></div><div><b class="num">'+m(pick(x))+'</b><br>'+(st.f!=='late'&&x.late>0.004?'<span class="red num">逾期 '+m(x.late)+'</span>':st.f!=='soon'&&x.soon>0.004?'<span class="amb num">快到期 '+m(x.soon)+'</span>':'')+'</div></button>'}).join('')+
+    h+=L.length?'<div class="list">'+L.map(function(x){return '<button class="it" data-cust="'+esc(x.c)+'"><div><b>'+esc(x.c)+'</b><br><span class="mut">'+x.l.length+' 张没结清'+(x.max?'，最久逾期 '+x.max+' 天':'')+(D.cr[x.c]?'<br><span class="grn">有余款 '+m(D.cr[x.c])+'</span>':'')+'</span></div><div><b class="num">'+m(pick(x))+'</b><br>'+(st.f!=='late'&&x.late>0.004?'<span class="red num">逾期 '+m(x.late)+'</span>':st.f!=='soon'&&x.soon>0.004?'<span class="amb num">快到期 '+m(x.soon)+'</span>':'')+'</div></button>'}).join('')+
       '<div class="sum"><div>合计 '+L.length+' 家</div><div class="num">'+m(L.reduce(function(a,x){return a+pick(x)},0))+'</div></div></div>':'<div class="none">没找到。可能名字不一样，或者这家都结清了。</div>';
     box.innerHTML=h;
   }
@@ -294,19 +409,26 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><h1>参考单 '+esc(r.n)+'</h1><div>'+esc(r.c)+'</div><dl><dt>谁开的</dt><dd>'+esc(r.f)+'</dd><dt>日期</dt><dd>'+dmy(r.d)+'</dd><dt>金额</dt><dd>'+m(r.a)+'</dd></dl><div class="note">只当参考，不算这家的欠款，不用催。'+(r.note?'<br>'+esc(r.note):'')+'</div>'+pic(r.i);
     loadPics(n);
   }
+  // 已付清的单：平时收起来，退货转余款、看旧单时用
+  function paidList(l,open){
+    if(!l.length)return '';
+    return '<details'+(open?' open':'')+'><summary class="btn" style="display:flex;align-items:center;margin:14px 0 8px">已付清的单 '+l.length+' 张</summary><div class="list">'+l.map(function(r){return '<button class="it" data-bill="'+esc(r.k)+'"><div><b>'+dmy(r.d)+' '+wk(r.d)+'</b><br><span class="mut">单号 '+esc(r.n)+(open?'　'+esc(r.c):'')+'</span></div><div><span class="num">'+m(r.a)+'</span><br><span class="grn">付清</span></div></button>'}).join('')+'<div class="sum"><div>合计 '+l.length+' 张</div><div class="num">'+m(l.reduce(function(a,r){return a+Number(r.a||0)},0))+'</div></div></div></details>';
+  }
+  function custPaid(c){return paidList(D.more.filter(function(r){return r.c===c&&paidOf(r)>0.004}).sort(function(a,b){return a.d<b.d?1:-1}),false)}
   function custPage(){
     var l=D.rows.filter(function(r){return r.c===st.c}), h, cf=st.cf||'all', cd=st.cd||'';
-    if(!l.length){app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><div class="none">这家现在没有没结清的单。</div>'+refList(st.c);return}
+    if(!l.length){app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><h1>'+esc(st.c)+'</h1><div class="none">这家现在没有没结清的单。</div>'+(D.cr[st.c]?'<div class="note">这家有余款 <b>'+m(D.cr[st.c])+'</b>，下次下单可以抵扣。</div>':'')+'<div id="recs">'+recHtml(st.c)+'</div>'+custPaid(st.c)+refList(st.c);return}
     var late=l.filter(function(r){return r.g==='late'}), later=add(l,'later'), cr=add(l,'credit');
     h='<div class="top"><button class="btn" data-back>‹ 返回</button></div><h1>'+esc(st.c)+'</h1><div class="mut">'+dmy(D.at)+' '+D.at.slice(11,16)+' 更新</div>'+
       '<dl><dt>已逾期（'+late.length+' 张'+(late.length?'，最久 '+Math.max.apply(null,late.map(function(r){return r.late}))+' 天':'')+'）</dt><dd class="red"><b>'+m(add(l,'late'))+'</b></dd>'+
       '<dt>'+SOON+' 天内到期（'+cnt(l,'soon')+' 张）</dt><dd class="amb"><b>'+m(add(l,'soon'))+'</b></dd><dt>以后到期（'+cnt(l,'later')+' 张）</dt><dd>'+m(later)+'</dd>'+
-      (cnt(l,'credit')?'<dt>抵扣（'+cnt(l,'credit')+' 张）</dt><dd>'+m(cr)+'</dd>':'')+'<dt><b>合计（'+l.length+' 张）</b></dt><dd><b>'+m(add(l))+'</b></dd></dl>'+
+      (cnt(l,'credit')?'<dt>抵扣（'+cnt(l,'credit')+' 张）</dt><dd>'+m(cr)+'</dd>':'')+'<dt><b>合计（'+l.length+' 张）</b></dt><dd><b>'+m(add(l))+'</b></dd>'+(D.cr[st.c]?'<dt>余款（可以抵扣）</dt><dd class="grn">−'+m(D.cr[st.c])+'</dd><dt><b>扣掉余款还要付</b></dt><dd><b>'+m(Math.max(0,add(l)-D.cr[st.c]))+'</b></dd>':'')+'</dl>'+
+      (D.box&&l.some(function(r){return r.b>0.004})?'<button class="btn go" data-paynew>客户还款</button>':'')+'<div id="recs">'+recHtml(st.c)+'</div>'+
       (l.some(function(r){return r.u})?'<div class="note">这家还没设账期，到期日先按「送货后下个月第一个星期一」算。</div>':'')+
       '<div class="drow" style="margin:10px 0"><label for="cd">送货日期</label><input id="cd" class="btn" style="flex:1;min-width:0" type="date" value="'+esc(cd)+'"><button class="btn" id="cdx"'+(cd?'':' disabled')+'>清除</button></div>'+
       '<div class="drow" style="flex-wrap:wrap;margin-bottom:10px">'+[['all','全部'],['late','已逾期'],['soon','快到期'],['nosig','没有签回单']].map(function(x){return '<button class="btn tile" data-cf="'+x[0]+'" aria-pressed="'+(cf===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
     var s=l.filter(function(r){return (!cd||r.d===cd)&&(cf==='all'||r.g===cf||(cf==='nosig'&&(r.st==='none'||r.st==='waiting')))});
-    app.innerHTML=h+billList(s,false)+refList(st.c);
+    app.innerHTML=h+billList(s,false)+custPaid(st.c)+refList(st.c);
     document.getElementById('cd').onchange=function(){st.cd=this.value;keep();custPage()};
     document.getElementById('cdx').onclick=function(){st.cd='';keep();custPage()};
   }
@@ -323,6 +445,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     if(r.t==='none'){app.innerHTML=h+'<div class="none">日期是照前后的单号估的：大概 '+esc((r.dh||r.d).split(' ～ ').map(dmy).join(' 到 '))+'</div>';return}
     if(r.g==='done')h+='<dl><dt>送货日期</dt><dd>'+dmy(r.d)+' '+wk(r.d)+'</dd><dt>单据金额</dt><dd>'+(r.a==null?'不详':m(r.a))+'</dd><dt><b>还欠</b></dt><dd><b>'+(r.x?'没有底单，没算进欠款':'已结清')+'</b></dd></dl>';
     else h+=      '<dl><dt>送货日期</dt><dd>'+dmy(r.d)+' '+wk(r.d)+'</dd><dt>单据金额</dt><dd>'+m(r.a)+'</dd>'+(Math.abs(r.a-r.b)>0.004?'<dt>已收 / 减免</dt><dd>'+m(r.a-r.b)+'</dd>':'')+'<dt>到期日</dt><dd>'+dmy(r.due)+'　'+dueText(r)+'</dd><dt><b>还欠</b></dt><dd><b>'+m(r.b)+'</b></dd></dl>';
+    h+='<div id="back">'+backHtml(r)+'</div>';
     var many=r.v.length>1, mt=mates(r);
     if(mt.length)h+='<div class="note"><b>同一天送的还有：</b><br>'+mt.map(function(x){return '<button class="btn" data-go="'+esc(x.k)+'">'+(hand(x)?'':'单号 ')+esc(x.n)+'　'+m(x.b)+'</button>'}).join(' ')+'</div>';
     if(many)h+='<div class="note"><b>这张单改过：</b>'+m(r.v[0].m)+' → '+m(r.v[r.v.length-1].m)+(r.ch&&r.ch.length?'<ul>'+r.ch.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':'')+'</div>';
@@ -349,7 +472,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   function keep(){history.replaceState(st,'')}   // 记住筛选，返回时还在
   function go(n){keepY();st=n;history.pushState(st,'');draw();scrollTo(0,0)}
   function keepY(){st.y=scrollY;history.replaceState(st,'')}
-  function draw(){draws++;st.v==='ref'?refPage():st.v==='bill'?billPage():st.v==='cust'?custPage():st.v==='chk'?chkPage():home()}
+  function draw(){draws++;st.v==='pay'?payPage():st.v==='ref'?refPage():st.v==='bill'?billPage():st.v==='cust'?custPage():st.v==='chk'?chkPage():home()}
   function closeZoom(){zoom.hidden=true;document.body.style.overflow=''}
   addEventListener('popstate',function(e){if(!warn.hidden)closeWarn();if(!zoom.hidden){closeZoom();return}st=e.state||{v:'home',q:'',day:'',f:'all'};if(!D)return;draw();scrollTo(0,st.y||0)});
   app.addEventListener('click',function(e){
@@ -397,7 +520,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     draw(); var y=st.y||0; if(y)scrollTo(0,y); flush();
     // 切回这个页面、离上次读超过 5 分钟，重新读一次
     var at=Date.now();
-    document.addEventListener('visibilitychange',async function(){if(document.hidden)return;flush();if(Date.now()-at<3e5)return;at=Date.now();var old=D.at;try{await load();if(D.at!==old&&st.v!=='bill'&&st.v!=='ref'&&document.activeElement.tagName!=='INPUT'){var y2=scrollY;draw();scrollTo(0,y2)}}catch(e){}});
+    document.addEventListener('visibilitychange',async function(){if(document.hidden)return;flush();if(Date.now()-at<3e5)return;at=Date.now();var old=D.at;try{await load();if(D.at!==old&&st.v!=='bill'&&st.v!=='ref'&&st.v!=='pay'&&document.activeElement.tagName!=='INPUT'){var y2=scrollY;draw();scrollTo(0,y2)}}catch(e){}});
   }
   start();
 })();
