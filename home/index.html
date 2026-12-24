@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- 入口页（2026-12-24 Ted）：只给 Ted 自己用。司机只发 c/ 的链接，JACK 只发对账链接；三个页面里都没有通到这里的按钮。没有专用链接打开，什么都不显示。
+     对账的钥匙在链接 # 后面（浏览器不会发给网站），这个文件里没有钥匙；存到手机桌面的图标会带着它。 -->
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="工作台"><meta name="theme-color" content="#17324d">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<title>工作台</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#eaeef2;color:#17242f;font:17px/1.45 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #7fa8d8;outline-offset:2px}
+#desk{max-width:480px;min-height:100%;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.app{display:flex;align-items:center;gap:18px;width:100%;min-height:124px;padding:16px 18px;border:1px solid #d5dce3;border-radius:14px;background:#fff;text-align:left}
+.app:active{background:#f1f5f8}
+.app svg{width:84px;height:84px;flex:none}
+.app b{display:block;font-size:23px;line-height:1.3}
+.app span span{display:block;color:#55626e;font-size:15px}
+#room{position:fixed;inset:0;display:flex;flex-direction:column;background:#fff}
+#bar{flex:none;display:grid;grid-template-columns:1fr repeat(3,auto);gap:6px;align-items:center;padding:5px 8px;background:#17324d;color:#fff}
+#bar button{min-height:40px;padding:0 12px;border:0;border-radius:8px;background:none;color:#fff}
+#bar button:first-child{justify-self:start;background:#2d4b69;font-weight:600}
+#bar button[aria-pressed=true]{background:#fff;color:#17324d;font-weight:600}
+#frames{flex:1;position:relative;min-height:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+[hidden]{display:none!important}
+</style></head><body>
+<main id="lock" hidden style="padding:40px 20px;text-align:center">打不开这个页面。</main>
+<main id="desk" hidden>
+  <button class="app" data-app="c"><svg viewBox="0 0 84 84" aria-hidden="true"><rect width="84" height="84" rx="18" fill="#c98a3c"/><path d="M42 17 66 29v26L42 67 18 55V29z" fill="#f4dcb6"/><path d="M42 41 66 29v26L42 67z" fill="#dcb27a"/><path d="M18 29l24 12 24-12M42 41v26" fill="none" stroke="#7a4e17" stroke-width="2.5" stroke-linejoin="round"/></svg><span><b>仓库 3D 图</b><span>C 仓货在哪、今天拣货、送货路线</span></span></button>
+  <button class="app" data-app="p"><svg viewBox="0 0 84 84" aria-hidden="true"><rect width="84" height="84" rx="18" fill="#2c7a5b"/><path d="M20 26h26M20 40h18M20 54h15" stroke="#cfeadd" stroke-width="5" stroke-linecap="round"/><circle cx="51" cy="47" r="12" fill="none" stroke="#fff" stroke-width="5"/><path d="m60 56 8 9" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg><span><b>查总库存</b><span>5 个仓加起来还有多少、箱规、单价</span></span></button>
+  <button class="app" data-app="dz"><svg viewBox="0 0 84 84" aria-hidden="true"><rect width="84" height="84" rx="18" fill="#1f4f8f"/><path d="M24 15h36v54l-6-4-6 4-6-4-6 4-6-4-6 4z" fill="#fff"/><path d="M31 27h22M31 37h14" stroke="#9db4d1" stroke-width="4" stroke-linecap="round"/><path d="m32 50 7 7 14-15" fill="none" stroke="#25814a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>对账</b><span>客户欠款、哪些单要改、要核销</span></span></button>
+</main>
+<div id="room" hidden>
+  <nav id="bar"><button data-home>‹ 桌面</button><button data-app="c">仓库</button><button data-app="p">库存</button><button data-app="dz">对账</button></nav>
+  <div id="frames"></div>
+</div>
+<script>
+(function(){
+  'use strict';
+  var URLS={c:'../c/',p:'../p/',dz:'../dz/'}, NAME={c:'仓库 3D 图',p:'查总库存',dz:'对账'}, open={}, FRESH=30*60000;
+  var key=(location.hash.match(/k=([\w-]{43})/)||[])[1];
+  try{if(key)localStorage.setItem('hmk',key);else key=localStorage.getItem('hmk')}catch(e){}
+  if(!/^[\w-]{43}$/.test(key||'')){document.getElementById('lock').hidden=false;return}
+  if(!location.hash)history.replaceState(history.state,'','#k='+key);     // 存到手机桌面时带上钥匙
+  var desk=document.getElementById('desk'), room=document.getElementById('room'), box=document.getElementById('frames');
+  function show(a){
+    if(!URLS[a])a='';
+    desk.hidden=!!a; room.hidden=!a;
+    if(a){
+      // 开过的留着，来回切换不用重新等；放了半小时以上的重新读
+      if(open[a]&&Date.now()-open[a].at>FRESH){open[a].f.remove();delete open[a]}
+      if(!open[a]){var f=document.createElement('iframe');f.title=NAME[a];f.allow='microphone; clipboard-write; fullscreen; geolocation';f.src=URLS[a]+(a==='dz'&&key?'#k='+key:'');open[a]={f:f,at:Date.now()};box.appendChild(f)}
+    }
+    Object.keys(open).forEach(function(x){open[x].f.hidden=x!==a});
+    document.querySelectorAll('#bar [data-app]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.app===a)});
+  }
+  function go(a){if(((history.state||{}).app||'')===a)return;history.pushState({app:a},'');show(a)}
+  addEventListener('popstate',function(e){show((e.state||{}).app||'')});
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('[data-app],[data-home]'); if(b)go(b.dataset.app||'');
+  });
+  // 手机锁屏很久再打开：正在看的那页太旧就重新读
+  document.addEventListener('visibilitychange',function(){var a=(history.state||{}).app;if(!document.hidden&&a&&a!=='dz'&&open[a]&&Date.now()-open[a].at>FRESH)show(a)});
+  show((history.state||{}).app||'');
+})();
+</script></body></html>
