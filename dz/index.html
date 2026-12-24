@@ -51,6 +51,26 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
 #zoom img{display:block;width:100%;height:auto}
 #zoom.big img{width:250%}
 #zoom button{position:fixed;right:12px;top:12px;z-index:10}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}
+.tabs button{min-height:46px;border:1px solid #b9c2cc;border-radius:8px;background:#fff;font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.todo{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:8px 0}
+.todo .tile b{font-size:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chip{min-height:40px;padding:0 10px;border:1px solid #b9c2cc;border-radius:8px;background:#fff;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.chip i,.key i{width:12px;height:12px;border-radius:3px;flex:none}
+.chip[aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.no{min-height:54px;padding:3px 0;border:0;border-radius:6px;line-height:1.25;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+.no b{display:block;font-size:15px}
+.k-ok{background:#25814a;color:#fff}.k-nosign{background:#b5e0c2;color:#123f24}.k-diff{background:#f6b13c;color:#3b2500}.k-nosc{background:#4d6f9f;color:#fff}
+.k-nobase{background:#7d4dc0;color:#fff}.k-new{background:#d5dce1;color:#2b363d}.k-none{background:#c9281e;color:#fff}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px}
+.cal button{min-height:58px;padding:3px 2px;border:1px solid var(--line);border-radius:6px;background:#fff;line-height:1.3}
+.cal button b{display:block;font-size:15px}
+.cal .bar{display:flex;height:7px;border-radius:2px;overflow:hidden;margin-top:3px}
+.cal .off{color:#a9b2bb;padding-top:4px}
+.why{font-size:15px}
 [hidden]{display:none!important}
 </style></head><body>
 <main id="app"><p class="mut">正在打开…</p></main>
@@ -69,7 +89,9 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Sydney',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
   function gap(a,b){return Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/864e5)}
   // 到期情况按打开那天（悉尼时间）算，不用等电脑更新
-  function mark(){var t=today();D.rows.forEach(function(r){var g=gap(r.due,t);r.late=r.b>0&&g>0?g:0;r.left=-g;r.g=r.b<0?'credit':g>0?'late':(-g<=SOON?'soon':'later')})}
+  function mark(){var t=today();D.more=D.more||[];D.chk=D.rows.filter(function(r){return r.t}).concat(D.more);D.chk.sort(function(a,b){var x=hand(a)?1:0,y=hand(b)?1:0;return x-y||(x?0:Number(a.k)-Number(b.k))});
+    D.more.forEach(function(r){r.g='done';r.late=0;r.left=0});
+    D.rows.forEach(function(r){var g=gap(r.due,t);r.late=r.b>0&&g>0?g:0;r.left=-g;r.g=r.b<0?'credit':g>0?'late':(-g<=SOON?'soon':'later')})}
   function add(l,g){return l.reduce(function(a,r){return a+(!g||r.g===g?r.b:0)},0)}
   function cnt(l,g){return l.filter(function(r){return r.g===g}).length}
   function parseDay(s){
@@ -81,11 +103,57 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   }
   var ST={signed:['有签回单','grn'],photo:['照片当签回单','grn'],unsigned:['签回单没签字','amb'],unsure:['签回单待确认','amb'],waiting:['签回单已扫，待核对','amb'],none:['没有签回单','red']};
   function hand(r){return /^手写/.test(r.n)}
+  // ---------- 单据核对（2026-12-24 Ted）：按编号排、要处理的分好类 ----------
+  var KD={ok:'对上了',nosign:'没签字',diff:'对不上',nosc:'缺签回单',nobase:'缺底单','new':'今天刚送',none:'没有'};
+  var TD={fix:['要改单','改好用同一个单号重开'],pay:['要核销','写了已付，系统还算欠'],ask:['有疑问','划了线或写了退货'],base:['缺底单','补发 PDF'],gap:['没有这张单','漏发还是作废']};
+  function any(k){return D.rows.concat(D.more).find(function(x){return x.k===k})}
+  function has(r,t){return (r.todo||[]).some(function(x){return x[0]===t})}
+  function dm(s){return s?Number(s.slice(8,10))+'/'+Number(s.slice(5,7)):''}
+  function who(r){return r.c||(r.t==='none'?'不知道是谁的':'客户没认出来')}
+  function chkList(o){
+    var q=(o.q||'').trim(), typed=parseDay(q), day=o.day||typed, f=o.f||''; if(typed)q='';
+    var n=q.replace(/^0+/,'');
+    return D.chk.filter(function(r){return (!day||r.d===day)&&(!f||(TD[f]?has(r,f):r.t===f))&&(!q||(/^\d+$/.test(q)?String(r.k).indexOf(n)===0:matchC(r.c||'',q)))});
+  }
+  function chkItem(r){
+    var w=(r.todo||[]).map(function(x){return '<div class="why"><b>'+TD[x[0]][0]+'</b>：'+esc(x[1])+'</div>'}).join('');
+    return '<button class="it" data-bill="'+esc(r.k)+'"><div><b>'+esc(r.n)+'</b>　'+(r.t==='none'?'大概 ':'')+dm(r.d)+'<br>'+esc(who(r))+w+(!w&&r.q?'<div class="mut">'+esc(r.q)+'</div>':'')+'</div><div><span class="tag k-'+r.t+'" style="border:0">'+KD[r.t]+'</span><br><span class="num">'+(r.a==null?'':m(r.a))+'</span></div></button>';
+  }
+  function tabs(v){return '<div class="tabs"><button data-tab="home" aria-pressed="'+(v==='home')+'">客户欠款</button><button data-tab="chk" aria-pressed="'+(v==='chk')+'">单据核对</button></div>'}
+  function chkPage(){
+    app.innerHTML=tabs('chk')+'<h1>单据核对</h1><div class="mut">'+dmy(D.at)+' '+D.at.slice(11,16)+' 更新</div>'+
+      '<div class="find"><input id="q" type="search" autocomplete="off" aria-label="搜索" placeholder="搜单号、客户名、拼音首字母" value="'+esc(st.q||'')+'"></div><div id="res"></div>';
+    chkRes();
+    document.getElementById('q').oninput=function(){st.q=this.value;keep();chkRes()};
+  }
+  function chkRes(){
+    var box=document.getElementById('res'), A=D.chk, f=st.f||'', on=f||(st.q||'').trim()||st.day, h='';
+    h+='<h2>请 JACK 处理</h2><div class="todo">'+Object.keys(TD).map(function(t){return '<button class="tile" data-kf="'+t+'" aria-pressed="'+(f===t)+'"><span>'+TD[t][0]+'</span><b>'+A.filter(function(r){return has(r,t)}).length+'</b><span>'+TD[t][1]+'</span></button>'}).join('')+'</div>';
+    h+='<h2>全部单据，合计 '+A.length+' 张</h2><div class="chips">'+Object.keys(KD).map(function(t){return '<button class="chip" data-kf="'+t+'" aria-pressed="'+(f===t)+'"><i class="k-'+t+'"></i>'+KD[t]+' '+A.filter(function(r){return r.t===t}).length+'</button>'}).join('')+'</div>';
+    if(on){
+      var l=chkList(st), t=[f?(TD[f]?TD[f][0]:KD[f]):'',st.day?dmy(st.day)+' '+wk(st.day):'',(st.q||'').trim()?'搜「'+esc(st.q.trim())+'」':''].filter(Boolean).join('，');
+      h+='<div class="drow" style="justify-content:space-between;margin:14px 0 8px"><b>'+t+'</b><button class="btn" data-kx>看全部</button></div>'+(l.length?'<div class="list">'+l.map(chkItem).join('')+'<div class="sum"><div>合计</div><div>'+l.length+' 张</div></div></div>':'<div class="none">没有符合的单。</div>');
+    }else{
+      h+='<div class="chips"><button class="chip" data-kv="" aria-pressed="'+(!st.cal)+'">按编号</button><button class="chip" data-kv="1" aria-pressed="'+(!!st.cal)+'">按日历</button></div>'+(st.cal?calendar(A):'<div class="grid">'+A.filter(function(r){return !hand(r)}).map(tile).join('')+'</div>'+(A.some(hand)?'<h2>黄纸手写单</h2><div class="list">'+A.filter(hand).map(chkItem).join('')+'</div>':''));
+    }
+    box.innerHTML=h;
+  }
+  function tile(r){return '<button class="no k-'+r.t+'" data-bill="'+esc(r.k)+'"><b>'+esc(r.n)+'</b>'+(r.t==='none'?'<b>没有</b>':dm(r.d)+'<br>'+((r.todo||[]).length&&r.t!=='diff'&&r.t!=='nobase'?TD[r.todo[0][0]][0]:r.t==='ok'?(r.v.length>1?'改过单':'&nbsp;'):KD[r.t]))+'</button>'}
+  function calendar(A){
+    var by={},ms={}; A.forEach(function(r){(by[r.d]=by[r.d]||[]).push(r);ms[r.d.slice(0,7)]=1});
+    return Object.keys(ms).sort().map(function(ym){
+      var y=+ym.slice(0,4),mo=+ym.slice(5),n=new Date(y,mo,0).getDate(),s=(new Date(y,mo-1,1).getDay()+6)%7,h='<h2>'+y+' 年 '+mo+' 月</h2><div class="cal">'+['一','二','三','四','五','六','日'].map(function(x){return '<div class="mut">'+x+'</div>'}).join('')+new Array(s+1).join('<div></div>');
+      for(var i=1;i<=n;i++){var d=ym+'-'+('0'+i).slice(-2),l=by[d];
+        h+=l?'<button data-kd="'+d+'" aria-label="'+mo+' 月 '+i+' 日，'+l.length+' 张"><b>'+i+'</b>'+l.length+' 张<div class="bar">'+Object.keys(KD).map(function(t){var c=l.filter(function(r){return r.t===t}).length;return c?'<span class="k-'+t+'" style="flex:'+c+'"></span>':''}).join('')+'</div></button>':'<div class="off">'+i+'</div>'}
+      return h+'</div>';
+    }).join('');
+  }
   function mates(r){return D.rows.filter(function(x){return x.k!==r.k&&x.c===r.c&&x.d===r.d&&(hand(r)||hand(x))})}
   function tags(r){
     var h=(hand(r)?'<span class="tag amb">黄纸手写单</span>':'')+'<span class="tag '+ST[r.st][1]+'">'+(r.old?'11 月以前旧账':ST[r.st][0])+'</span>';
     if(r.v.length>1)h+='<span class="tag amb">改过单</span>';
     if(r.p.length)h+='<span class="tag grn">送货照片 '+r.p.length+' 张</span>';
+    (r.todo||[]).forEach(function(x){h+='<span class="tag red">'+TD[x[0]][0]+'</span>'});
     return h;
   }
   function dueText(r){
@@ -102,14 +170,14 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   }
   function home(){
     var R=D.rows, q=st.q.trim(), day=st.day||parseDay(q);
-    app.innerHTML='<h1>对账</h1><div class="mut">'+dmy(D.at)+' '+D.at.slice(11,16)+' 更新，只列没结清的单</div>'+
+    app.innerHTML=tabs('home')+'<h1>对账</h1><div class="mut">'+dmy(D.at)+' '+D.at.slice(11,16)+' 更新，只列没结清的单</div>'+
       '<div class="find"><input id="q" type="search" autocomplete="off" aria-label="搜索" placeholder="搜客户名、拼音首字母、单号" value="'+esc(st.q)+'"><div class="drow"><label for="day">送货日期</label><input id="day" type="date" value="'+esc(st.day)+'"><button class="btn" id="dx"'+(st.day?'':' disabled')+'>清除</button></div></div><div id="res"></div>';
     results();
     document.getElementById('q').oninput=function(){st.q=this.value;keep();results()};
     document.getElementById('day').onchange=function(){st.day=this.value;keep();document.getElementById('dx').disabled=!st.day;results()};
     document.getElementById('dx').onclick=function(){st.day='';document.getElementById('day').value='';this.disabled=true;keep();results()};
   }
-  function matchC(c,q){return norm(D.cust[c]).indexOf(norm(q))>=0||norm(c).indexOf(norm(q))>=0}
+  function matchC(c,q){return norm(D.cust[c]||'').indexOf(norm(q))>=0||norm(c).indexOf(norm(q))>=0}
   function results(){
     var box=document.getElementById('res'), q=st.q.trim(), typed=parseDay(q), day=st.day||typed, h='';
     if(typed)q='';
@@ -158,12 +226,16 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   }
   function pic(id,cap){return '<figure>'+(id&&D.bad.indexOf(id)<0?'<button class="pic" data-img="'+id+'">正在打开图片…</button>':'<div class="none">这一页的文件找不到，请跟管单据的人说。</div>')+(cap?'<figcaption>'+cap+'</figcaption>':'')+'</figure>'}
   function billPage(){
-    var r=D.rows.find(function(x){return x.k===st.k}), n=++draws;
+    var r=any(st.k), n=++draws;
     if(!r){app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><div class="none">这张单已经结清，不在这里了。</div>';return}
-    var l=D.rows.filter(function(x){return x.c===r.c}), i=l.indexOf(r), h='';
+    var l=st.nav?chkList(st.nav):D.rows.filter(function(x){return x.c===r.c}), i=l.indexOf(r), h='';
     h='<div class="top"><button class="btn" data-back>‹ 返回</button><span><button class="btn" data-go="'+(i>0?esc(l[i-1].k):'')+'"'+(i>0?'':' disabled')+'>上一张</button> <button class="btn" data-go="'+(i<l.length-1?esc(l[i+1].k):'')+'"'+(i<l.length-1?'':' disabled')+'>下一张</button></span></div>'+
-      '<h1>单号 '+esc(r.n)+'</h1><div>'+esc(r.c)+(r.area?'　'+esc(r.area):'')+'</div><div>'+tags(r)+'</div>'+
-      '<dl><dt>送货日期</dt><dd>'+dmy(r.d)+' '+wk(r.d)+'</dd><dt>单据金额</dt><dd>'+m(r.a)+'</dd>'+(Math.abs(r.a-r.b)>0.004?'<dt>已收 / 减免</dt><dd>'+m(r.a-r.b)+'</dd>':'')+'<dt>到期日</dt><dd>'+dmy(r.due)+'　'+dueText(r)+'</dd><dt><b>还欠</b></dt><dd><b>'+m(r.b)+'</b></dd></dl>';
+      '<h1>单号 '+esc(r.n)+'</h1><div>'+esc(who(r))+(r.area?'　'+esc(r.area):'')+'</div>'+(r.t==='none'?'':'<div>'+tags(r)+'</div>');
+    if((r.todo||[]).length)h+='<div class="note">'+r.todo.map(function(x){return '<div><b>'+TD[x[0]][0]+'：</b>'+esc(x[1])+'</div>'}).join('')+'</div>';
+    else if(r.q)h+='<div class="note">'+esc(r.q)+'</div>';
+    if(r.t==='none'){app.innerHTML=h+'<div class="none">日期是照前后的单号估的：大概 '+esc((r.dh||r.d).split(' ～ ').map(dmy).join(' 到 '))+'</div>';return}
+    if(r.g==='done')h+='<dl><dt>送货日期</dt><dd>'+dmy(r.d)+' '+wk(r.d)+'</dd><dt>单据金额</dt><dd>'+(r.a==null?'不详':m(r.a))+'</dd><dt><b>还欠</b></dt><dd><b>'+(r.x?'没有底单，没算进欠款':'已结清')+'</b></dd></dl>';
+    else h+=      '<dl><dt>送货日期</dt><dd>'+dmy(r.d)+' '+wk(r.d)+'</dd><dt>单据金额</dt><dd>'+m(r.a)+'</dd>'+(Math.abs(r.a-r.b)>0.004?'<dt>已收 / 减免</dt><dd>'+m(r.a-r.b)+'</dd>':'')+'<dt>到期日</dt><dd>'+dmy(r.due)+'　'+dueText(r)+'</dd><dt><b>还欠</b></dt><dd><b>'+m(r.b)+'</b></dd></dl>';
     var many=r.v.length>1, mt=mates(r);
     if(mt.length)h+='<div class="note"><b>同一天送的还有：</b><br>'+mt.map(function(x){return '<button class="btn" data-go="'+esc(x.k)+'">'+(hand(x)?'':'单号 ')+esc(x.n)+'　'+m(x.b)+'</button>'}).join(' ')+'</div>';
     if(many)h+='<div class="note"><b>这张单改过：</b>'+m(r.v[0].m)+' → '+m(r.v[r.v.length-1].m)+(r.ch&&r.ch.length?'<ul>'+r.ch.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':'')+'</div>';
@@ -187,21 +259,26 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
       }catch(e){b.textContent='图片没打开，点一下重试'}
     }
   }
-  function keep(){history.replaceState(st,'')}
+  function keep(){history.replaceState(st,'')}   // 记住筛选，返回时还在
   function go(n){keepY();st=n;history.pushState(st,'');draw();scrollTo(0,0)}
   function keepY(){st.y=scrollY;history.replaceState(st,'')}
-  function draw(){draws++;st.v==='ref'?refPage():st.v==='bill'?billPage():st.v==='cust'?custPage():home()}
+  function draw(){draws++;st.v==='ref'?refPage():st.v==='bill'?billPage():st.v==='cust'?custPage():st.v==='chk'?chkPage():home()}
   function closeZoom(){zoom.hidden=true;document.body.style.overflow=''}
   addEventListener('popstate',function(e){if(!zoom.hidden){closeZoom();return}st=e.state||{v:'home',q:'',day:'',f:'all'};if(!D)return;draw();scrollTo(0,st.y||0)});
   app.addEventListener('click',function(e){
     var t;
     if((t=e.target.closest('[data-img]'))){if(!t.dataset.ok){loadPics(draws);return}zoom.querySelector('img').src=urls[t.dataset.img];zoom.className='';zoom.hidden=false;zoom.scrollTo(0,0);document.body.style.overflow='hidden';keepY();history.pushState(st,'');return}   // 手机返回键先关大图
-    if((t=e.target.closest('[data-bill]')))return go({v:'bill',k:t.dataset.bill});
+    if((t=e.target.closest('[data-bill]')))return go({v:'bill',k:t.dataset.bill,nav:st.v==='chk'?{f:st.f||'',q:st.q||'',day:st.day||''}:null});
+    if((t=e.target.closest('[data-tab]'))){if(t.dataset.tab!==st.v)go(t.dataset.tab==='chk'?{v:'chk',q:'',day:'',f:''}:{v:'home',q:'',day:'',f:'all'});return}
+    if((t=e.target.closest('[data-kf]'))){var on=st.f===t.dataset.kf;return go({v:'chk',q:st.q||'',day:'',f:on?'':t.dataset.kf,cal:st.cal})}
+    if((t=e.target.closest('[data-kd]')))return go({v:'chk',q:'',day:t.dataset.kd,f:'',cal:st.cal});
+    if((t=e.target.closest('[data-kv]'))){st.cal=t.dataset.kv;keep();return chkRes()}
+    if(e.target.closest('[data-kx]'))return go({v:'chk',q:'',day:'',f:'',cal:st.cal});
     if((t=e.target.closest('[data-ref]')))return go({v:'ref',k:t.dataset.ref});
     if((t=e.target.closest('[data-cust]')))return go({v:'cust',c:t.dataset.cust});
     if((t=e.target.closest('[data-f]'))){st.f=t.dataset.f;keep();return results()}
     if((t=e.target.closest('[data-cf]'))){st.cf=t.dataset.cf;keep();return custPage()}
-    if((t=e.target.closest('[data-go]'))){if(!t.disabled){st={v:'bill',k:t.dataset.go};keep();draw();scrollTo(0,0)}return}
+    if((t=e.target.closest('[data-go]'))){if(!t.disabled){st={v:'bill',k:t.dataset.go,nav:st.nav||null};keep();draw();scrollTo(0,0)}return}
     if(e.target.closest('[data-back]'))history.back();
   });
   zoom.querySelector('img').onclick=function(e){
