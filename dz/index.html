@@ -128,11 +128,11 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   }
   function chkRes(){
     var box=document.getElementById('res'), A=D.chk, f=st.f||'', on=f||(st.q||'').trim()||st.day, h='';
-    h+='<h2>请 JACK 处理</h2><div class="todo">'+Object.keys(TD).map(function(t){return '<button class="tile" data-kf="'+t+'" aria-pressed="'+(f===t)+'"><span>'+TD[t][0]+'</span><b>'+A.filter(function(r){return has(r,t)}).length+'</b><span>'+TD[t][1]+'</span></button>'}).join('')+'</div>';
-    h+='<h2>全部单据，合计 '+A.length+' 张</h2><div class="chips">'+Object.keys(KD).map(function(t){return '<button class="chip" data-kf="'+t+'" aria-pressed="'+(f===t)+'"><i class="k-'+t+'"></i>'+KD[t]+' '+A.filter(function(r){return r.t===t}).length+'</button>'}).join('')+'</div>';
+    if(!on)h+='<h2>请 JACK 处理</h2><div class="todo">'+Object.keys(TD).map(function(t){return '<button class="tile" data-kf="'+t+'" aria-pressed="'+(f===t)+'"><span>'+TD[t][0]+'</span><b>'+A.filter(function(r){return has(r,t)}).length+'</b><span>'+TD[t][1]+'</span></button>'}).join('')+'</div>';
+    if(!on)h+='<h2>全部单据，合计 '+A.length+' 张</h2><div class="chips">'+Object.keys(KD).map(function(t){return '<button class="chip" data-kf="'+t+'" aria-pressed="'+(f===t)+'"><i class="k-'+t+'"></i>'+KD[t]+' '+A.filter(function(r){return r.t===t}).length+'</button>'}).join('')+'</div>';
     if(on){
       var l=chkList(st), t=[f?(TD[f]?TD[f][0]:KD[f]):'',st.day?dmy(st.day)+' '+wk(st.day):'',(st.q||'').trim()?'搜「'+esc(st.q.trim())+'」':''].filter(Boolean).join('，');
-      h+='<div class="drow" style="justify-content:space-between;margin:14px 0 8px"><b>'+t+'</b><button class="btn" data-kx>看全部</button></div>'+(l.length?'<div class="list">'+l.map(chkItem).join('')+'<div class="sum"><div>合计</div><div>'+l.length+' 张</div></div></div>':'<div class="none">没有符合的单。</div>');
+      h+='<div class="drow" style="justify-content:space-between;margin:6px 0 8px"><b>'+t+'，'+l.length+' 张</b><button class="btn" data-kx>看全部</button></div>'+(l.length?'<div class="list">'+l.map(chkItem).join('')+'<div class="sum"><div>合计</div><div>'+l.length+' 张</div></div></div>':'<div class="none">没有符合的单。</div>');
     }else{
       h+='<div class="chips"><button class="chip" data-kv="" aria-pressed="'+(!st.cal)+'">按编号</button><button class="chip" data-kv="1" aria-pressed="'+(!!st.cal)+'">按日历</button></div>'+(st.cal?calendar(A):'<div class="grid">'+A.filter(function(r){return !hand(r)}).map(tile).join('')+'</div>'+(A.some(hand)?'<h2>黄纸手写单</h2><div class="list">'+A.filter(hand).map(chkItem).join('')+'</div>':''));
     }
@@ -150,7 +150,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   }
   function mates(r){return D.rows.filter(function(x){return x.k!==r.k&&x.c===r.c&&x.d===r.d&&(hand(r)||hand(x))})}
   function tags(r){
-    var h=(hand(r)?'<span class="tag amb">黄纸手写单</span>':'')+'<span class="tag '+ST[r.st][1]+'">'+(r.old?'11 月以前旧账':ST[r.st][0])+'</span>';
+    var h=(hand(r)?'<span class="tag amb">黄纸手写单</span>':'')+'<span class="tag '+ST[r.st][1]+'">'+(r.old?'11 月以前旧账':r.t==='nobase'&&r.st==='waiting'?'有签回单':ST[r.st][0])+'</span>';
     if(r.v.length>1)h+='<span class="tag amb">改过单</span>';
     if(r.p.length)h+='<span class="tag grn">送货照片 '+r.p.length+' 张</span>';
     (r.todo||[]).forEach(function(x){h+='<span class="tag red">'+TD[x[0]][0]+'</span>'});
@@ -242,7 +242,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     h+='<h2>'+(many?'原始底单':'底单')+'</h2>'+(r.v.length?pic(r.v[0].i,many?'第 1 版，'+m(r.v[0].m):''):'<div class="none">'+(r.old?'11 月以前的旧账，系统里没有底单。':hand(r)?'手写单，没有打印的底单，看下面的黄纸。':'没有底单。')+'</div>');
     h+='<h2>司机拿回来的签回单</h2>';
     if(r.s.length)r.s.forEach(function(s){h+='<div class="'+ST[s.k][1]+'">'+(s.k==='signed'?'有签字':ST[s.k][0])+(s.note?'：'+esc(s.note):'')+'</div>'+s.i.map(function(x){return pic(x)}).join('')});
-    if(r.w.length)h+='<div class="amb">已经扫进来，单号和签字还没核对</div>'+r.w.map(function(x){return pic(x)}).join('');
+    if(r.w.length)h+='<div class="amb">'+(r.t==='nobase'?'没有底单可以对':'已经扫进来，单号和签字还没核对')+'</div>'+r.w.map(function(x){return pic(x)}).join('');
     if(!r.s.length&&!r.w.length)h+='<div class="none">还没有签回单。'+(r.p.length?'下面有送货照片。':'')+'</div>';
     if(many)r.v.slice(1).forEach(function(v){h+='<h2>'+esc(v.t)+'</h2>'+pic(v.i,m(v.m)+(v.at?'，'+dmy(v.at)+' 收到':''))});
     h+='<h2>送货照片</h2>'+(r.p.length?r.p.map(function(p){return pic(p.i,(p.f==='按送货日'?'照片没带拍摄时间，送货日 '+dmy(p.d):dmy(p.d)+(p.tm?' '+p.tm:'')+' 拍')+(p.note?'　'+esc(p.note):''))}).join(''):'<div class="none">没有送货照片。</div>');
