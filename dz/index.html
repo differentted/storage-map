@@ -118,9 +118,10 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
       box.innerHTML='<h2>'+(day?dmy(day)+' '+wk(day)+' 送的货':'单号 '+esc(q))+'</h2>'+billList(l,true);return;
     }
     var by={};D.rows.forEach(function(r){if(!q||matchC(r.c,q))(by[r.c]=by[r.c]||[]).push(r)});
+    (D.refs||[]).forEach(function(r){if(!q||matchC(r.c,q))by[r.c]=by[r.c]||[]});   // 只剩参考单的也搜得到
     var all=[].concat.apply([],Object.keys(by).map(function(c){return by[c]}));
     h='<div class="tiles">'+[['all','没结清',add(all),''],['late','已逾期',add(all,'late'),'red'],['soon',SOON+' 天内到期',add(all,'soon'),'amb']].map(function(x){return '<button class="tile" data-f="'+x[0]+'" aria-pressed="'+(st.f===x[0])+'"><span>'+x[1]+'</span><b class="'+x[3]+'">'+m(x[2])+'</b></button>'}).join('')+'</div>';
-    var L=Object.keys(by).map(function(c){var l=by[c];return {c:c,l:l,all:add(l),late:add(l,'late'),soon:add(l,'soon'),max:Math.max.apply(null,l.map(function(r){return r.late}))}}).filter(function(x){return st.f==='all'||cntIn(x,st.f)});
+    var L=Object.keys(by).map(function(c){var l=by[c];return {c:c,l:l,all:add(l),late:add(l,'late'),soon:add(l,'soon'),max:Math.max.apply(null,[0].concat(l.map(function(r){return r.late})))}}).filter(function(x){return st.f==='all'||cntIn(x,st.f)});
     L.sort(function(a,b){return st.f==='soon'?b.soon-a.soon:(b.late-a.late||b.all-a.all)});
     var pick=function(x){return st.f==='all'?x.all:x[st.f]};
     h+=L.length?'<div class="list">'+L.map(function(x){return '<button class="it" data-cust="'+esc(x.c)+'"><div><b>'+esc(x.c)+'</b><br><span class="mut">'+x.l.length+' 张没结清'+(x.max?'，最久逾期 '+x.max+' 天':'')+'</span></div><div><b class="num">'+m(pick(x))+'</b><br>'+(st.f!=='late'&&x.late>0.004?'<span class="red num">逾期 '+m(x.late)+'</span>':st.f!=='soon'&&x.soon>0.004?'<span class="amb num">快到期 '+m(x.soon)+'</span>':'')+'</div></button>'}).join('')+
@@ -128,9 +129,20 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     box.innerHTML=h;
   }
   function cntIn(x,f){return cnt(x.l,f)>0}
+  // 参考单：对方开的单，只放在一起看，不算欠款
+  function refList(c){
+    var l=(D.refs||[]).filter(function(r){return r.c===c}); if(!l.length)return '';
+    return '<h2>参考单</h2><div class="mut" style="margin-bottom:8px">对方开的单，不算在上面的欠款里，不用催。</div><div class="list">'+l.map(function(r){return '<button class="it" data-ref="'+esc(r.k)+'"><div><b>'+dmy(r.d)+' '+wk(r.d)+'</b><br><span class="mut">单号 '+esc(r.n)+'</span><br><span class="mut">'+esc(r.f)+' 开的</span></div><div><span class="num">'+m(r.a)+'</span></div></button>'}).join('')+'<div class="sum"><div>合计 '+l.length+' 张</div><div class="num">'+m(l.reduce(function(a,r){return a+Number(r.a||0)},0))+'</div></div></div>';
+  }
+  function refPage(){
+    var r=(D.refs||[]).find(function(x){return x.k===st.k}), n=draws;
+    if(!r){app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><div class="none">这张参考单不在了。</div>';return}
+    app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><h1>参考单 '+esc(r.n)+'</h1><div>'+esc(r.c)+'</div><dl><dt>谁开的</dt><dd>'+esc(r.f)+'</dd><dt>日期</dt><dd>'+dmy(r.d)+'</dd><dt>金额</dt><dd>'+m(r.a)+'</dd></dl><div class="note">只当参考，不算这家的欠款，不用催。'+(r.note?'<br>'+esc(r.note):'')+'</div>'+pic(r.i);
+    loadPics(n);
+  }
   function custPage(){
     var l=D.rows.filter(function(r){return r.c===st.c}), h, cf=st.cf||'all', cd=st.cd||'';
-    if(!l.length){app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><div class="none">这家现在没有没结清的单。</div>';return}
+    if(!l.length){app.innerHTML='<div class="top"><button class="btn" data-back>‹ 返回</button></div><div class="none">这家现在没有没结清的单。</div>'+refList(st.c);return}
     var late=l.filter(function(r){return r.g==='late'}), later=add(l,'later'), cr=add(l,'credit');
     h='<div class="top"><button class="btn" data-back>‹ 返回</button></div><h1>'+esc(st.c)+'</h1><div class="mut">'+dmy(D.at)+' '+D.at.slice(11,16)+' 更新</div>'+
       '<dl><dt>已逾期（'+late.length+' 张'+(late.length?'，最久 '+Math.max.apply(null,late.map(function(r){return r.late}))+' 天':'')+'）</dt><dd class="red"><b>'+m(add(l,'late'))+'</b></dd>'+
@@ -140,7 +152,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
       '<div class="drow" style="margin:10px 0"><label for="cd">送货日期</label><input id="cd" class="btn" style="flex:1;min-width:0" type="date" value="'+esc(cd)+'"><button class="btn" id="cdx"'+(cd?'':' disabled')+'>清除</button></div>'+
       '<div class="drow" style="flex-wrap:wrap;margin-bottom:10px">'+[['all','全部'],['late','已逾期'],['soon','快到期'],['nosig','没有签回单']].map(function(x){return '<button class="btn tile" data-cf="'+x[0]+'" aria-pressed="'+(cf===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
     var s=l.filter(function(r){return (!cd||r.d===cd)&&(cf==='all'||r.g===cf||(cf==='nosig'&&(r.st==='none'||r.st==='waiting')))});
-    app.innerHTML=h+billList(s,false);
+    app.innerHTML=h+billList(s,false)+refList(st.c);
     document.getElementById('cd').onchange=function(){st.cd=this.value;keep();custPage()};
     document.getElementById('cdx').onclick=function(){st.cd='';keep();custPage()};
   }
@@ -178,13 +190,14 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   function keep(){history.replaceState(st,'')}
   function go(n){keepY();st=n;history.pushState(st,'');draw();scrollTo(0,0)}
   function keepY(){st.y=scrollY;history.replaceState(st,'')}
-  function draw(){draws++;st.v==='bill'?billPage():st.v==='cust'?custPage():home()}
+  function draw(){draws++;st.v==='ref'?refPage():st.v==='bill'?billPage():st.v==='cust'?custPage():home()}
   function closeZoom(){zoom.hidden=true;document.body.style.overflow=''}
   addEventListener('popstate',function(e){if(!zoom.hidden){closeZoom();return}st=e.state||{v:'home',q:'',day:'',f:'all'};if(!D)return;draw();scrollTo(0,st.y||0)});
   app.addEventListener('click',function(e){
     var t;
     if((t=e.target.closest('[data-img]'))){if(!t.dataset.ok){loadPics(draws);return}zoom.querySelector('img').src=urls[t.dataset.img];zoom.className='';zoom.hidden=false;zoom.scrollTo(0,0);document.body.style.overflow='hidden';keepY();history.pushState(st,'');return}   // 手机返回键先关大图
     if((t=e.target.closest('[data-bill]')))return go({v:'bill',k:t.dataset.bill});
+    if((t=e.target.closest('[data-ref]')))return go({v:'ref',k:t.dataset.ref});
     if((t=e.target.closest('[data-cust]')))return go({v:'cust',c:t.dataset.cust});
     if((t=e.target.closest('[data-f]'))){st.f=t.dataset.f;keep();return results()}
     if((t=e.target.closest('[data-cf]'))){st.cf=t.dataset.cf;keep();return custPage()}
@@ -217,7 +230,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     draw(); var y=st.y||0; if(y)scrollTo(0,y);
     // 切回这个页面、离上次读超过 5 分钟，重新读一次
     var at=Date.now();
-    document.addEventListener('visibilitychange',async function(){if(document.hidden||Date.now()-at<3e5)return;at=Date.now();var old=D.at;try{await load();if(D.at!==old&&st.v!=='bill'&&document.activeElement.tagName!=='INPUT'){var y2=scrollY;draw();scrollTo(0,y2)}}catch(e){}});
+    document.addEventListener('visibilitychange',async function(){if(document.hidden||Date.now()-at<3e5)return;at=Date.now();var old=D.at;try{await load();if(D.at!==old&&st.v!=='bill'&&st.v!=='ref'&&document.activeElement.tagName!=='INPUT'){var y2=scrollY;draw();scrollTo(0,y2)}}catch(e){}});
   }
   start();
 })();
