@@ -76,9 +76,17 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
 .pk[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 .say textarea{display:block;width:100%;font:inherit;padding:9px 10px;border:1px solid #b9c2cc;border-radius:8px;margin:4px 0 8px}
 .send{width:100%;background:var(--grn);border-color:var(--grn);color:#fff;font-weight:700}
+#warn{position:fixed;inset:0;z-index:12;background:rgba(20,26,33,.6);display:grid;place-items:center;padding:16px;overflow:auto}
+#warn>div{background:#fff;border-top:6px solid var(--red);border-radius:10px;padding:14px 16px;max-width:460px;width:100%}
+#warn h2{margin:0 0 8px;color:var(--red);font-size:20px}
+#warn ul{margin:6px 0 12px;padding-left:20px}#warn li{margin:4px 0}
+#warn .btn{width:100%;margin-top:8px}
+#warn .yes{color:var(--red);border-color:var(--red)}
+#warn .stay{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
 [hidden]{display:none!important}
 </style></head><body>
 <main id="app"><p class="mut">正在打开…</p></main>
+<div id="warn" hidden role="alertdialog" aria-modal="true" aria-labelledby="warnT"></div>
 <div id="zoom" hidden role="dialog" aria-label="放大看图"><button class="btn" id="zx">关闭</button><img alt="放大的单据"></div>
 <script>
 (function(){
@@ -149,6 +157,18 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
       return '<section class="say"><h2>'+(g==='money'?'钱收了没有':'这张单处理好了吗')+'</h2>'+h+'</section>';
     }).join('');
   }
+  // 作废先弹警告（2026-12-24 Ted）：整张取消、一分钱不收才算；少付、退几样货、打折都不是作废
+  var warn=document.getElementById('warn');
+  function askVoid(r,g){
+    warn.innerHTML='<div><h2 id="warnT">这张单真的要作废吗？</h2><div><b>单号 '+esc(r.n)+'</b>　'+esc(who(r))+(r.b>0.004?'<br>作废以后，还欠的 <b>'+m(r.b)+'</b> 就不收了。':'')+'</div><p style="margin:10px 0 0">作废 = 整张单取消，一分钱都不收。<b>下面这几种不要点作废：</b></p><ul><li>客户少付了，或者还没付：照样欠着。</li><li>只退了几样货、打了折、改了数量：用同一个单号重开，点「已改单」。</li></ul><button class="btn stay" data-wn>不是作废，返回</button><button class="btn yes" data-wy="'+g+'">都不是上面这几种，整张取消</button></div>';
+    warn.hidden=false; warn.querySelector('[data-wn]').focus();
+  }
+  function closeWarn(){warn.hidden=true;warn.innerHTML=''}
+  warn.addEventListener('click',function(e){
+    var y=e.target.closest('[data-wy]'),b=st.v==='bill'&&any(st.k);
+    if(y&&b){pick={k:b.k,b:y.dataset.wy,act:'void'};closeWarn();return reSay()}
+    if(e.target===warn||e.target.closest('[data-wn]'))closeWarn();
+  });
   function reSay(){var b=document.getElementById('say'),r=st.v==='bill'&&any(st.k),x=document.getElementById('saytxt'),v=x?x.value:'';if(!b||!r)return;b.innerHTML=sayHtml(r);document.getElementById('tags').innerHTML=tags(r);x=document.getElementById('saytxt');if(x)x.value=v}
   function put(r,g,act,txt){
     if(act!=='undo')g=act==='pay'||act==='owe'?'money':'bill';      // 作废不管在哪一栏点，都算单据那组
@@ -331,10 +351,10 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
   function keepY(){st.y=scrollY;history.replaceState(st,'')}
   function draw(){draws++;st.v==='ref'?refPage():st.v==='bill'?billPage():st.v==='cust'?custPage():st.v==='chk'?chkPage():home()}
   function closeZoom(){zoom.hidden=true;document.body.style.overflow=''}
-  addEventListener('popstate',function(e){if(!zoom.hidden){closeZoom();return}st=e.state||{v:'home',q:'',day:'',f:'all'};if(!D)return;draw();scrollTo(0,st.y||0)});
+  addEventListener('popstate',function(e){if(!warn.hidden)closeWarn();if(!zoom.hidden){closeZoom();return}st=e.state||{v:'home',q:'',day:'',f:'all'};if(!D)return;draw();scrollTo(0,st.y||0)});
   app.addEventListener('click',function(e){
     var t,b=st.v==='bill'&&any(st.k);
-    if(b&&(t=e.target.closest('[data-pick]'))){var a=t.dataset.pick.split(':');pick=pick.k===b.k&&pick.b===a[0]&&pick.act===a[1]?{}:{k:b.k,b:a[0],act:a[1]};return reSay()}
+    if(b&&(t=e.target.closest('[data-pick]'))){var a=t.dataset.pick.split(':');if(a[1]==='void'&&!(pick.k===b.k&&pick.act==='void'))return askVoid(b,a[0]);pick=pick.k===b.k&&pick.b===a[0]&&pick.act===a[1]?{}:{k:b.k,b:a[0],act:a[1]};return reSay()}
     if(b&&(t=e.target.closest('[data-send]')))return pick.k===b.k&&put(b,t.dataset.send,pick.act,document.getElementById('saytxt').value.trim());
     if(b&&(t=e.target.closest('[data-undo]')))return put(b,t.dataset.undo,'undo','');
     if((t=e.target.closest('[data-img]'))){if(!t.dataset.ok){loadPics(draws);return}zoom.querySelector('img').src=urls[t.dataset.img];zoom.className='';zoom.hidden=false;zoom.scrollTo(0,0);document.body.style.overflow='hidden';keepY();history.pushState(st,'');return}   // 手机返回键先关大图
@@ -358,7 +378,7 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     r=im.getBoundingClientRect(); zoom.scrollTo(x*r.width-innerWidth/2,y*r.height-innerHeight/2);
   };
   document.getElementById('zx').onclick=function(){history.back()};
-  addEventListener('keydown',function(e){if(e.key==='Escape'&&!zoom.hidden)history.back()});
+  addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(!warn.hidden)closeWarn();else if(!zoom.hidden)history.back()});
   function stop(t){app.innerHTML='<h1>打不开</h1><p>'+t+'</p>'}
   async function load(){
     var r=await fetch('d.bin?t='+Date.now(),{cache:'no-store'}); if(!r.ok)throw new Error('net');
