@@ -80,8 +80,10 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     return '';
   }
   var ST={signed:['有签回单','grn'],photo:['照片当签回单','grn'],unsigned:['签回单没签字','amb'],unsure:['签回单待确认','amb'],waiting:['签回单已扫，待核对','amb'],none:['没有签回单','red']};
+  function hand(r){return /^手写/.test(r.n)}
+  function mates(r){return D.rows.filter(function(x){return x.k!==r.k&&x.c===r.c&&x.d===r.d&&(hand(r)||hand(x))})}
   function tags(r){
-    var h='<span class="tag '+ST[r.st][1]+'">'+(r.old?'11 月以前旧账':ST[r.st][0])+'</span>';
+    var h=(hand(r)?'<span class="tag amb">黄纸手写单</span>':'')+'<span class="tag '+ST[r.st][1]+'">'+(r.old?'11 月以前旧账':ST[r.st][0])+'</span>';
     if(r.v.length>1)h+='<span class="tag amb">改过单</span>';
     if(r.p.length)h+='<span class="tag grn">送货照片 '+r.p.length+' 张</span>';
     return h;
@@ -150,9 +152,10 @@ figcaption{font-size:14px;color:var(--mut);margin:4px 0}
     h='<div class="top"><button class="btn" data-back>‹ 返回</button><span><button class="btn" data-go="'+(i>0?esc(l[i-1].k):'')+'"'+(i>0?'':' disabled')+'>上一张</button> <button class="btn" data-go="'+(i<l.length-1?esc(l[i+1].k):'')+'"'+(i<l.length-1?'':' disabled')+'>下一张</button></span></div>'+
       '<h1>单号 '+esc(r.n)+'</h1><div>'+esc(r.c)+(r.area?'　'+esc(r.area):'')+'</div><div>'+tags(r)+'</div>'+
       '<dl><dt>送货日期</dt><dd>'+dmy(r.d)+' '+wk(r.d)+'</dd><dt>单据金额</dt><dd>'+m(r.a)+'</dd>'+(Math.abs(r.a-r.b)>0.004?'<dt>已收 / 减免</dt><dd>'+m(r.a-r.b)+'</dd>':'')+'<dt>到期日</dt><dd>'+dmy(r.due)+'　'+dueText(r)+'</dd><dt><b>还欠</b></dt><dd><b>'+m(r.b)+'</b></dd></dl>';
-    var many=r.v.length>1;
+    var many=r.v.length>1, mt=mates(r);
+    if(mt.length)h+='<div class="note"><b>同一天送的还有：</b><br>'+mt.map(function(x){return '<button class="btn" data-go="'+esc(x.k)+'">'+(hand(x)?'':'单号 ')+esc(x.n)+'　'+m(x.b)+'</button>'}).join(' ')+'</div>';
     if(many)h+='<div class="note"><b>这张单改过：</b>'+m(r.v[0].m)+' → '+m(r.v[r.v.length-1].m)+(r.ch&&r.ch.length?'<ul>'+r.ch.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':'')+'</div>';
-    h+='<h2>'+(many?'原始底单':'底单')+'</h2>'+(r.v.length?pic(r.v[0].i,many?'第 1 版，'+m(r.v[0].m):''):'<div class="none">'+(r.old?'11 月以前的旧账，系统里没有底单。':'没有底单。')+'</div>');
+    h+='<h2>'+(many?'原始底单':'底单')+'</h2>'+(r.v.length?pic(r.v[0].i,many?'第 1 版，'+m(r.v[0].m):''):'<div class="none">'+(r.old?'11 月以前的旧账，系统里没有底单。':hand(r)?'手写单，没有打印的底单，看下面的黄纸。':'没有底单。')+'</div>');
     h+='<h2>司机拿回来的签回单</h2>';
     if(r.s.length)r.s.forEach(function(s){h+='<div class="'+ST[s.k][1]+'">'+(s.k==='signed'?'有签字':ST[s.k][0])+(s.note?'：'+esc(s.note):'')+'</div>'+s.i.map(function(x){return pic(x)}).join('')});
     if(r.w.length)h+='<div class="amb">已经扫进来，单号和签字还没核对</div>'+r.w.map(function(x){return pic(x)}).join('');
